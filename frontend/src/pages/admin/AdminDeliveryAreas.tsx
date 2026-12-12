@@ -19,8 +19,10 @@ export default function AdminDeliveryAreas() {
   const [loading, setLoading] = useState(true);
   const [pincode, setPincode] = useState("");
   const [areaName, setAreaName] = useState("");
-  const [city, setCity] = useState("Coimbatore");
+  const [city, setCity] = useState("");
   const [saving, setSaving] = useState(false);
+  const [lookingUp, setLookingUp] = useState(false);
+  const [lookupNote, setLookupNote] = useState<string | null>(null);
   const [busyPin, setBusyPin] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeliveryArea | null>(null);
 
@@ -39,6 +41,36 @@ export default function AdminDeliveryAreas() {
     load();
   }, []);
 
+  // Once a full 6-digit PIN is typed, fetch its areas and district.
+  useEffect(() => {
+    if (!/^\d{6}$/.test(pincode)) {
+      setLookupNote(null);
+      return;
+    }
+    let cancelled = false;
+    setLookingUp(true);
+    setLookupNote(null);
+    adminApi
+      .get<{ city: string; state: string; area_name: string }>("/admin/delivery-areas/lookup", { params: { pincode } })
+      .then(({ data }) => {
+        if (cancelled) return;
+        setAreaName(data.area_name);
+        setCity(data.city);
+        const count = data.area_name.split(",").length;
+        setLookupNote(`Found ${count} area${count > 1 ? "s" : ""}. Edit them if needed.`);
+      })
+      .catch((err: any) => {
+        if (cancelled) return;
+        setLookupNote(err?.response?.data?.detail || "Couldn't fetch areas. Type them manually.");
+      })
+      .finally(() => {
+        if (!cancelled) setLookingUp(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pincode]);
+
   const add = async () => {
     if (!/^\d{6}$/.test(pincode.trim()) || !areaName.trim() || !city.trim()) {
       toast.error("Enter a 6-digit PIN, area name and city");
@@ -55,6 +87,8 @@ export default function AdminDeliveryAreas() {
       toast.success(`Added PIN ${pincode.trim()}`);
       setPincode("");
       setAreaName("");
+      setCity("");
+      setLookupNote(null);
       await load();
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || "Couldn't add that PIN code");
@@ -114,7 +148,7 @@ export default function AdminDeliveryAreas() {
           <input
             value={areaName}
             onChange={(e) => setAreaName(e.target.value)}
-            placeholder="Area name, e.g. Keeranatham"
+            placeholder="Areas, separated by comma or /"
             className="rounded-lg border border-border px-3 py-2 font-body text-sm"
           />
           <input
@@ -131,6 +165,11 @@ export default function AdminDeliveryAreas() {
             <Plus size={14} /> Add
           </button>
         </div>
+        <p className="mt-2 font-body text-xs text-gray-500">
+          {lookingUp
+            ? "Fetching areas for this PIN…"
+            : lookupNote || "Type a 6-digit PIN and the areas and city fill in automatically. Separate several areas with a comma or /."}
+        </p>
       </div>
 
       {areas.length === 0 ? (

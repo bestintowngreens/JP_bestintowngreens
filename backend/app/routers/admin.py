@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Body, Depends, HTTPException, UploadFile, File, Query
+import httpx
 from fastapi.responses import StreamingResponse
 import math
 import re
@@ -1193,6 +1194,42 @@ class DeliveryAreaUpdate(BaseModel):
 _PINCODE_RE = re.compile(r"^[0-9]{6}$")
 
 
+def _normalize_areas(text: str) -> str:
+    """Accepts area names separated by commas or slashes, returns them as
+    'A, B, C' with blanks and duplicates removed (order kept)."""
+    seen: list[str] = []
+    for part in re.split(r"[,/]", text or ""):
+        name = " ".join(part.split())
+        if name and name.lower() not in [x.lower() for x in seen]:
+            seen.append(name)
+    return ", ".join(seen)
+
+
+@router.get("/delivery-areas/lookup")
+def lookup_pincode(pincode: str = Query(...)):
+    """Fetches the post offices (areas) and district for a PIN code from the
+    India Post public API, so admins don't type them by hand."""
+    pin = pincode.strip()
+    if not _PINCODE_RE.match(pin):
+        raise HTTPException(400, "PIN code must be exactly 6 digits")
+    try:
+        resp = httpx.get(f"https://api.postalpincode.in/pincode/{pin}", timeout=8.0)
+        data = resp.json()
+    except Exception:
+        raise HTTPException(502, "Couldn't reach the PIN code lookup service. Type the area names manually.")
+    entry = data[0] if isinstance(data, list) and data else {}
+    offices = entry.get("PostOffice") or []
+    if entry.get("Status") != "Success" or not offices:
+        raise HTTPException(404, "No areas found for this PIN code. Type them manually.")
+    names = _normalize_areas(", ".join(o.get("Name", "") for o in offices))
+    return {
+        "pincode": pin,
+        "city": offices[0].get("District", "") or "",
+        "state": offices[0].get("State", "") or "",
+        "area_name": names,
+    }
+
+
 @router.get("/delivery-areas")
 def list_delivery_areas():
     sb = get_supabase()
@@ -1211,7 +1248,7 @@ def add_delivery_area(payload: DeliveryAreaIn):
     pincode = payload.pincode.strip()
     if not _PINCODE_RE.match(pincode):
         raise HTTPException(400, "PIN code must be exactly 6 digits")
-    area_name = payload.area_name.strip()
+    area_name = _normalize_areas(payload.area_name)
     city = payload.city.strip()
     if not area_name or not city:
         raise HTTPException(400, "Area name and city are required")
@@ -1231,7 +1268,7 @@ def add_delivery_area(payload: DeliveryAreaIn):
 def update_delivery_area(pincode: str, payload: DeliveryAreaUpdate):
     updates = payload.model_dump(exclude_none=True)
     if "area_name" in updates:
-        updates["area_name"] = updates["area_name"].strip()
+        updates["area_name"] = _normalize_areas(updates["area_name"])
         if not updates["area_name"]:
             raise HTTPException(400, "Area name cannot be empty")
     if "city" in updates:
