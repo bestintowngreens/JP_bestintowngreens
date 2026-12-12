@@ -67,7 +67,7 @@ class Settings(BaseSettings):
     TRUSTED_PROXY_CIDRS: str = ""
     SENTRY_DSN: str = ""                   # error monitoring — see https://sentry.io
     UPSTASH_REDIS_URL: str = ""            # rediss://default:<password>@<endpoint>:<port> — from Upstash console, "Redis Connect" tab (TCP, not the REST URL). Backs the rate limiter across serverless instances; if unset, falls back to in-memory (per-instance only, see rate_limit.py)
-        CORS_ORIGINS: List[str] = [
+    CORS_ORIGINS: List[str] = [
         "http://localhost:5173",
         "https://jp-bestintowngreens-4m3v.vercel.app",
     ]
