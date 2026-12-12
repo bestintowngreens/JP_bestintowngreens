@@ -9,6 +9,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 import csv
 import io
+from app.core.service_area import refresh_pincode_service_area
 from app.core.supabase_client import get_supabase
 from app.core.roles import require_admin
 from app.core.order_state import assert_valid_transition, ORDER_STATUSES
@@ -1262,13 +1263,17 @@ def add_delivery_area(payload: DeliveryAreaIn):
         saved_names = (current.data or {}).get("area_name") or ""
         merged = _normalize_areas(f"{saved_names}, {area_name}")
         upd = sb.table("serviceable_pincodes").update({"area_name": merged, "city": city}).eq("pincode", pincode).execute()
-        return upd.data[0] if upd.data else {"pincode": pincode}
+        summary = refresh_pincode_service_area(sb, pincode, merged, city)
+        row = upd.data[0] if upd.data else {"pincode": pincode}
+        return {**row, "service_area": summary}
     res = (
         sb.table("serviceable_pincodes")
         .insert({"pincode": pincode, "area_name": area_name, "city": city, "is_active": payload.is_active})
         .execute()
     )
-    return res.data[0] if res.data else {"pincode": pincode}
+    summary = refresh_pincode_service_area(sb, pincode, area_name, city)
+    row = res.data[0] if res.data else {"pincode": pincode}
+    return {**row, "service_area": summary}
 
 
 @router.patch("/delivery-areas/{pincode}")
@@ -1288,7 +1293,21 @@ def update_delivery_area(pincode: str, payload: DeliveryAreaUpdate):
     res = sb.table("serviceable_pincodes").update(updates).eq("pincode", pincode).execute()
     if not res.data:
         raise HTTPException(404, "PIN code not found")
-    return res.data[0]
+    row = res.data[0]
+    if "area_name" in updates or "city" in updates:
+        summary = refresh_pincode_service_area(sb, pincode, row.get("area_name") or "", row.get("city") or "")
+        return {**row, "service_area": summary}
+    return row
+
+
+@router.post("/delivery-areas/{pincode}/rebuild-service-area")
+def rebuild_delivery_service_area(pincode: str):
+    """Re-run the locality lookup and 3 km service area for one PIN."""
+    sb = get_supabase()
+    row = sb.table("serviceable_pincodes").select("area_name, city").eq("pincode", pincode).execute().data
+    if not row:
+        raise HTTPException(404, "PIN code not found")
+    return refresh_pincode_service_area(sb, pincode, row[0].get("area_name") or "", row[0].get("city") or "")
 
 
 @router.delete("/delivery-areas/{pincode}")

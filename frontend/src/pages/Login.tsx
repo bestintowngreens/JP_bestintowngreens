@@ -5,6 +5,7 @@ import { api } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { usePendingActionExecutor } from "../hooks/usePendingActionExecutor";
 import { Store, Eye, EyeOff, Loader2, ShieldCheck, Smartphone, Mail } from "lucide-react";
+import PhoneInput, { isPhoneIncomplete } from "../components/PhoneInput";
 
 type Mode = "signin" | "signup" | "forgot";
 type AuthMethod = "password" | "phone";
@@ -183,6 +184,27 @@ export default function Login() {
     }
 
     if (mode === "signup") {
+      if (!fullName.trim()) {
+        setError("Please enter your name.");
+        setLoading(false);
+        return;
+      }
+      if (isPhoneIncomplete(phone)) {
+        setError("Please enter a valid 10-digit phone number.");
+        setLoading(false);
+        return;
+      }
+      try {
+        const phoneCheck = await api.post("/auth/check-contact", { type: "phone", value: toE164(phone) });
+        if (phoneCheck.data?.conflict) {
+          setError("This phone number is already linked to another account.");
+          setLoading(false);
+          return;
+        }
+      } catch {
+        // Fails open, as with the email check below; the database also refuses duplicates.
+      }
+
       // Duplicate-identity pre-check (see /check-contact's docstring).
       // Supabase's own signUp below already refuses a SECOND auth
       // identity for an email it already owns (handled further down via
@@ -214,7 +236,7 @@ export default function Login() {
       const { data, error: authError } = await supabase.auth.signUp({
         email,
         password,
-        options: { data: { full_name: fullName.trim() || undefined } },
+        options: { data: { full_name: fullName.trim(), phone: toE164(phone) } },
       });
       if (authError) {
         setError(authError.message);
@@ -469,6 +491,9 @@ export default function Login() {
               onChange={(e) => setFullName(e.target.value)}
               className="w-full rounded-lg border border-border px-3 py-2.5 font-body text-sm text-ink outline-none focus:ring-2 focus:ring-pink/20"
             />
+          )}
+          {mode === "signup" && (
+            <PhoneInput value={phone} onChange={(v) => setPhone(v)} variant="rounded" />
           )}
           <input
             type="email"

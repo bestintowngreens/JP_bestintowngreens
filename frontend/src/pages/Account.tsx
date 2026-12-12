@@ -54,7 +54,7 @@ export default function Account() {
   const { showToast } = useToast();
   const [profile, setProfile] = useState<any>(null);
   const [editingProfile, setEditingProfile] = useState(false);
-  const [profileForm, setProfileForm] = useState({ full_name: "", gender: "", phone: "", date_of_birth: "" });
+  const [profileForm, setProfileForm] = useState({ full_name: "", gender: "", phone: "" });
   const [savingProfile, setSavingProfile] = useState(false);
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [loading, setLoading] = useState(true);
@@ -264,7 +264,6 @@ export default function Account() {
       full_name: profile?.full_name || "",
       gender: profile?.gender || "",
       phone: profile?.phone || "",
-      date_of_birth: profile?.date_of_birth || "",
     });
     setEditingProfile(true);
   };
@@ -277,7 +276,6 @@ export default function Account() {
         full_name: profileForm.full_name.trim() || null,
         gender: profileForm.gender || null,
         phone: isPhoneIncomplete(profileForm.phone) ? null : profileForm.phone.trim(),
-        date_of_birth: profileForm.date_of_birth || null,
       };
       const { error } = await supabase
         .from("profiles")
@@ -290,7 +288,13 @@ export default function Account() {
         // Most likely cause of a real (non-network) error here: the
         // phone number just entered is already linked to a different
         // account — see 022_contact_uniqueness_guard.sql's trigger.
-        showToast(describeContactConflict(error.message) || "Couldn't save that — please try again.", "error");
+        const duplicate = error.code === "23505";
+        showToast(
+          duplicate
+            ? "That phone number or email is already linked to another account."
+            : describeContactConflict(error.message) || "Couldn't save that — please try again.",
+          "error",
+        );
       }
     } finally {
       setSavingProfile(false);
@@ -384,16 +388,6 @@ export default function Account() {
                 value={profileForm.phone}
                 onChange={(v) => setProfileForm((f) => ({ ...f, phone: v }))}
                 variant="rounded"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block font-body text-xs font-semibold text-muted">Date of birth (optional)</label>
-              <input
-                type="date"
-                max={new Date().toISOString().slice(0, 10)}
-                value={profileForm.date_of_birth}
-                onChange={(e) => setProfileForm((f) => ({ ...f, date_of_birth: e.target.value }))}
-                className="w-full rounded-lg border border-border px-3 py-2 font-body text-sm text-ink outline-none focus:ring-2 focus:ring-pink/20"
               />
             </div>
             <div className="flex gap-2">

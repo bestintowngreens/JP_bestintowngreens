@@ -5,6 +5,7 @@ import razorpay
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, Header
 from pydantic import BaseModel
+from app.core.service_area import locate
 from app.core.supabase_client import get_supabase
 from app.core.auth import get_current_user_id
 from app.core.config import settings
@@ -249,6 +250,11 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
     pincode_ok = sb.rpc("is_serviceable_pincode", {"p_pincode": (address.get("pincode") or "").strip()}).execute().data
     if pincode_ok is not True:
         raise HTTPException(400, "Sorry, delivery is not available at this PIN code yet.")
+    # The exact spot must lie inside the 3 km service area, not only the PIN.
+    if address.get("lat") is None or address.get("lng") is None:
+        raise HTTPException(400, "Please pin your exact delivery location on the map before checkout.")
+    if not locate(sb, float(address["lat"]), float(address["lng"]))["serviceable"]:
+        raise HTTPException(400, "Sorry, this location is outside our delivery area.")
 
     if payload.delivery_mode not in {"express", "same_day", "scheduled"}:
         raise HTTPException(400, "Please choose a valid delivery option.")
@@ -1174,6 +1180,14 @@ def cancel_order(order_id: str, user_id: str = Depends(get_current_user_id)):
     # currently sits.
     if order.data["status"] not in CUSTOMER_CANCELLABLE_FROM:
         raise HTTPException(400, f"Orders that are already {order.data['status']} can't be cancelled here — contact support.")
+    # A single packed item means the order has left the picking stage, even if
+    # the order status still reads "paid" (other items are still being packed).
+    packed_items = [
+        i for i in (order.data.get("order_items") or [])
+        if i.get("seller_fulfillment_status") not in (None, "pending")
+    ]
+    if packed_items:
+        raise HTTPException(400, "This order has already been packed, so it can't be cancelled. Contact support to start a return.")
     try:
         assert_valid_transition(order.data["status"], "cancelled")
     except ValueError as e:
