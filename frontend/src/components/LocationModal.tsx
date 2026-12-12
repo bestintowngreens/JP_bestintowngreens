@@ -155,12 +155,10 @@ export default function LocationModal({ isOpen, onClose }: LocationModalProps) {
           const coords = { lat: latitude, lng: longitude };
           let postcode = "";
           try {
-            const res = await fetch(
-              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`,
-              { headers: { Accept: "application/json" } }
-            );
-            const json = await res.json();
-            postcode = String(json?.address?.postcode || "").replace(/\s/g, "");
+            const { data: geo } = await api.get<{ pincode: string }>("/delivery-areas/geo/reverse", {
+              params: { lat: latitude, lng: longitude },
+            });
+            postcode = String(geo?.pincode || "").replace(/\s/g, "");
           } catch {
             postcode = "";
           }
