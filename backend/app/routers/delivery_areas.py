@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app.core.service_area import locate
+from app.core.service_area import locate, locate_detail
 from app.core.supabase_client import get_supabase
 
 router = APIRouter()
@@ -36,3 +36,12 @@ def check_delivery_point(point: PointIn):
     if not (-90 <= point.lat <= 90 and -180 <= point.lng <= 180):
         raise HTTPException(400, "Invalid coordinates")
     return locate(get_supabase(), point.lat, point.lng)
+
+
+@router.post("/locate")
+def locate_delivery_point(point: PointIn):
+    """Location picker: serviceable or not, the three nearest localities, and how
+    far outside the service area the point is."""
+    if not (-90 <= point.lat <= 90 and -180 <= point.lng <= 180):
+        raise HTTPException(400, "Invalid coordinates")
+    return locate_detail(get_supabase(), point.lat, point.lng)

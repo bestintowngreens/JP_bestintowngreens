@@ -16,6 +16,18 @@ interface Locality {
   city: string;
 }
 
+interface Candidate extends Locality {
+  lat: number;
+  lng: number;
+  km: string;
+}
+
+interface LocateResponse {
+  serviceable: boolean;
+  nearest: Array<{ label: string; pincode: string; city: string; lat: number; lng: number; distance_m: number }>;
+  distance_to_area_m: number;
+}
+
 interface DeliveryAreaRow {
   pincode: string;
   area_name: string;
@@ -32,6 +44,8 @@ export default function LocationModal({ isOpen, onClose }: LocationModalProps) {
   const [query, setQuery] = useState("");
   const [detecting, setDetecting] = useState(false);
   const [detectError, setDetectError] = useState<string | null>(null);
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [pendingCoords, setPendingCoords] = useState<{ lat: number; lng: number } | null>(null);
 
   // Load the delivery areas when the modal opens.
   useEffect(() => {
@@ -109,7 +123,9 @@ export default function LocationModal({ isOpen, onClose }: LocationModalProps) {
     onClose();
   };
 
-  // Uses the phone's location, reads its PIN code, and accepts it only if we deliver there.
+  // Location picker: GPS must fall inside a delivery service area (including its
+  // 3 km margin). Inside: a clear PIN we serve is used; otherwise the customer
+  // picks from the nearest localities. Outside: the request is rejected.
   const useCurrentLocation = () => {
     if (!navigator.geolocation) {
       setDetectError("Location isn't available on this device. Search for your area instead.");
@@ -117,26 +133,59 @@ export default function LocationModal({ isOpen, onClose }: LocationModalProps) {
     }
     setDetecting(true);
     setDetectError(null);
+    setCandidates([]);
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         const { latitude, longitude } = pos.coords;
         try {
-          const res = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`,
-            { headers: { Accept: "application/json" } }
-          );
-          const json = await res.json();
-          const postcode = String(json?.address?.postcode || "").replace(/\s/g, "");
-          const match = localities.find((l) => l.pincode === postcode);
-          if (match) {
-            await choose(match, { lat: latitude, lng: longitude });
-          } else {
+          const { data } = await api.post<LocateResponse>("/delivery-areas/locate", {
+            lat: latitude,
+            lng: longitude,
+          });
+          if (!data.serviceable) {
+            const km = data.distance_to_area_m ? (data.distance_to_area_m / 1000).toFixed(1) : null;
             setDetectError(
-              postcode
-                ? `We don't deliver to PIN ${postcode} yet. Search for your area below.`
-                : "We couldn't read your PIN code. Search for your area below."
+              km
+                ? `We don't deliver here yet. You're about ${km} km beyond our delivery area.`
+                : "We don't deliver here yet. Search for your area below."
             );
+            return;
           }
+
+          const coords = { lat: latitude, lng: longitude };
+          let postcode = "";
+          try {
+            const res = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`,
+              { headers: { Accept: "application/json" } }
+            );
+            const json = await res.json();
+            postcode = String(json?.address?.postcode || "").replace(/\s/g, "");
+          } catch {
+            postcode = "";
+          }
+
+          const pinMatch = localities.find((l) => l.pincode === postcode);
+          if (pinMatch) {
+            await choose(pinMatch, coords);
+            return;
+          }
+
+          const near: Candidate[] = data.nearest.map((n) => ({
+            label: n.label,
+            pincode: n.pincode,
+            city: n.city,
+            lat: n.lat,
+            lng: n.lng,
+            km: (n.distance_m / 1000).toFixed(1),
+          }));
+          setPendingCoords(coords);
+          setCandidates(near);
+          setDetectError(
+            near.length
+              ? "We couldn't read your PIN code. Pick your area below."
+              : "Couldn't match your location to an area. Search for it below."
+          );
         } catch {
           setDetectError("Couldn't detect your area. Search for it below.");
         } finally {
@@ -147,7 +196,7 @@ export default function LocationModal({ isOpen, onClose }: LocationModalProps) {
         setDetecting(false);
         setDetectError("Location permission was denied. Search for your area below.");
       },
-      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
   };
 
@@ -179,6 +228,24 @@ export default function LocationModal({ isOpen, onClose }: LocationModalProps) {
             {detecting ? "Finding your area…" : "Use my current location"}
           </button>
           {detectError && <p className="font-body text-xs text-red-600">{detectError}</p>}
+          {candidates.length > 0 && (
+            <div className="rounded-lg border border-border p-2">
+              <p className="mb-1 font-body text-xs font-semibold text-ink">Which area are you in?</p>
+              {candidates.map((c) => (
+                <button
+                  key={`${c.pincode}-${c.label}`}
+                  type="button"
+                  onClick={() => choose(c, pendingCoords ?? undefined)}
+                  className="flex w-full items-center justify-between rounded-md px-2 py-2 text-left font-body text-sm hover:bg-panel"
+                >
+                  <span>
+                    {c.label}, {c.city} <span className="text-xs text-muted">· {c.pincode}</span>
+                  </span>
+                  <span className="text-xs text-muted">{c.km} km</span>
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="relative">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />

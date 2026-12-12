@@ -166,3 +166,55 @@ def refresh_pincode_service_area(sb, pincode: str, area_name: str, city: str) ->
         "with_outline": sum(1 for l in localities if l.get("outline")),
         "not_found": not_found,
     }
+
+
+def _haversine_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    r = 6371000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = p2 - p1
+    dl = math.radians(lng2 - lng1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+def locate_detail(sb, lat: float, lng: float) -> dict:
+    """Full answer for the location picker.
+
+    - serviceable: the point is inside a service area (including its 3 km margin).
+    - nearest: up to three localities closest to the point, with distances.
+      Used when the PIN is unclear, so the customer can choose their area.
+    - distance_to_area_m: when outside, how far the point is beyond the edge
+      of the service area (0 when inside).
+    """
+    result = locate(sb, lat, lng)
+    rows = (
+        sb.table("serviceable_pincodes")
+        .select("pincode, city, localities")
+        .eq("is_active", True)
+        .execute()
+        .data
+        or []
+    )
+    options = []
+    for r in rows:
+        for l in r.get("localities") or []:
+            if l.get("lat") is None or l.get("lng") is None:
+                continue
+            options.append({
+                "label": l.get("name") or "",
+                "pincode": r["pincode"],
+                "city": r.get("city") or "",
+                "lat": l["lat"],
+                "lng": l["lng"],
+                "distance_m": round(_haversine_m(lat, lng, l["lat"], l["lng"])),
+            })
+    options.sort(key=lambda o: o["distance_m"])
+
+    edge_m = 0
+    if not result["serviceable"]:
+        areas = _load_areas(sb)
+        if areas:
+            forward, _ = _projection(lat, lng)
+            point = transform(forward, Point(lng, lat))
+            edge_m = round(min(transform(forward, a["geom"]).distance(point) for a in areas))
+    return {**result, "nearest": options[:3], "distance_to_area_m": edge_m}
