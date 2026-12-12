@@ -7,6 +7,7 @@ import AdminPagination from "../../components/admin/AdminPagination";
 import EmptyState from "../../components/admin/EmptyState";
 import { useToast } from "../../components/admin/Toast";
 import { Link } from "react-router-dom";
+import { Upload } from "lucide-react";
 import { adminApi } from "../../lib/adminApi";
 import {
   Search,
@@ -208,6 +209,9 @@ function RowActionsMenu({
 export default function AdminProducts() {
   const toast = useToast();
   const [products, setProducts] = useState<Product[]>([]);
+  const [priceUpdating, setPriceUpdating] = useState(false);
+  const [pendingPriceFile, setPendingPriceFile] = useState<File | null>(null);
+  const [priceResult, setPriceResult] = useState<{ updated: number; would_update: number; dry_run: boolean; errors?: { row: number; sku: string; message: string }[] } | null>(null);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -248,7 +252,8 @@ export default function AdminProducts() {
 
   useEffect(() => {
     const t = setTimeout(load, query ? 300 : 0);
-    return () => clearTimeout(t);
+
+  return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, query, statusFilter, sortKey, sortDir]);
 
@@ -321,14 +326,101 @@ export default function AdminProducts() {
     }
   };
 
+  const uploadPrices = async (file: File, dryRun: boolean) => {
+  setPriceUpdating(true);
+  setPriceResult(null);
+  if (dryRun) setPendingPriceFile(null);
+  try {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await adminApi.post(`/admin/products/price-update?dry_run=${dryRun ? "true" : "false"}`, form);
+    setPriceResult(res.data);
+    if (dryRun) {
+      setPendingPriceFile(file);
+    } else {
+      setPendingPriceFile(null);
+      toast.success(`Updated ${res.data.updated} product price${res.data.updated === 1 ? "" : "s"}`);
+      load();
+    }
+  } catch (err: any) {
+    const detail = err?.response?.data?.detail;
+    const errors = detail?.errors || [];
+    setPendingPriceFile(null);
+    setPriceResult({ updated: 0, would_update: 0, dry_run: dryRun, errors });
+    toast.error(detail?.message || (typeof detail === "string" ? detail : "Couldn't update prices"));
+  } finally {
+    setPriceUpdating(false);
+  }
+  };
+
   return (
     <div className="mx-auto max-w-6xl">
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-2xl font-bold text-ink">Products ({total})</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex cursor-pointer items-center gap-1.5 rounded-full border border-border bg-white px-4 py-2 font-body text-sm font-semibold text-ink hover:bg-black/5">
+            <Upload size={14} aria-hidden="true" />
+            {priceUpdating ? "Updating prices..." : "Update prices (CSV)"}
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              className="sr-only"
+              disabled={priceUpdating}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) uploadPrices(file, true);
+                e.target.value = "";
+              }}
+            />
+          </label>
+        </div>
         <Link to="/admin/products/new" className="btn-gradient rounded-full px-5 py-2 font-body text-sm font-bold text-white">
           + Add Product
         </Link>
       </div>
+
+      {priceResult && (
+        <div className="mb-4 rounded-card border border-border bg-white p-4">
+          {priceResult.errors && priceResult.errors.length > 0 ? (
+            <>
+              <p className="font-body text-sm font-semibold text-pink">Nothing was changed. Fix these rows and upload again:</p>
+              <ul className="mt-2 max-h-48 list-disc space-y-1 overflow-y-auto pl-5 font-body text-xs text-ink">
+                {priceResult.errors.map((e) => (
+                  <li key={`${e.row}-${e.sku}-${e.message}`}>
+                    Row {e.row}{e.sku ? ` (${e.sku})` : ""}: {e.message}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : priceResult.dry_run ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="font-body text-sm text-ink">
+                Preview: {priceResult.would_update} product price{priceResult.would_update === 1 ? "" : "s"} will change. Nothing is saved yet.
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPriceResult(null);
+                    setPendingPriceFile(null);
+                  }}
+                  className="rounded-full border border-border px-4 py-1.5 font-body text-sm font-semibold text-ink"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={!pendingPriceFile || priceUpdating}
+                  onClick={() => pendingPriceFile && uploadPrices(pendingPriceFile, false)}
+                  className="btn-gradient rounded-full px-4 py-1.5 font-body text-sm font-bold text-white disabled:opacity-60"
+                >
+                  Apply {priceResult.would_update} price change{priceResult.would_update === 1 ? "" : "s"}
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      )}
 
       <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full sm:max-w-xs">

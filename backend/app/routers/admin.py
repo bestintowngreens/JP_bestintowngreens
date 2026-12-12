@@ -1159,6 +1159,14 @@ def export_orders_csv():
     )
 
 
+@router.post("/products/price-update")
+async def update_prices_by_sku(file: UploadFile = File(...), dry_run: bool = Query(False)):
+    """Daily price update. CSV columns: sku, sale_price (required), mrp (optional).
+    Only prices change. All-or-nothing. Use dry_run=true to preview first."""
+    from app.core.price_update import price_update_from_upload
+    return await price_update_from_upload(file, dry_run=dry_run)
+
+
 @router.post("/products/import")
 async def import_products_csv(file: UploadFile = File(...), admin_id: str = Depends(require_admin)):
     """Admin CSV import — same parser, mapping, validation and creation service as
