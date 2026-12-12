@@ -4,7 +4,6 @@ import { Package, Truck, RotateCcw, ChevronDown, Loader2 } from "lucide-react";
 import { api } from "../lib/api";
 import ConfirmModal from "../components/ConfirmModal";
 import OrderStatusStepper from "../components/OrderStatusStepper";
-import ReturnRequestModal from "../components/ReturnRequestModal";
 
 interface OrderItem {
   id: string;
@@ -43,7 +42,8 @@ interface Order {
   addresses: OrderAddress | null;
 }
 
-const CANCELLABLE = new Set(["pending", "paid", "processing"]);
+// Customers can cancel only before any item is packed.
+const CANCELLABLE = new Set(["pending", "paid"]);
 
 interface ReturnRequest {
   id: string;
@@ -261,24 +261,6 @@ export default function Orders() {
                                 {confirmingItemId === item.id ? "Confirming..." : "Confirm received"}
                               </button>
                             )}
-                            {o.status === "delivered" && (
-                              returnRequests[item.id] ? (
-                                <span
-                                  className={`rounded-full px-2 py-0.5 font-body text-[10px] font-bold capitalize ${
-                                    RETURN_STATUS_BADGE[returnRequests[item.id].status] || "bg-panel text-muted"
-                                  }`}
-                                >
-                                  {returnRequests[item.id].type}: {returnRequests[item.id].status.replace("_", " ")}
-                                </span>
-                              ) : (
-                                <button
-                                  onClick={() => setReturnModalItem({ id: item.id, title: item.title_snapshot })}
-                                  className="font-body text-[11px] font-semibold text-pink underline"
-                                >
-                                  Return / Exchange
-                                </button>
-                              )
-                            )}
                           </div>
                         </div>
                       );
@@ -347,16 +329,6 @@ export default function Orders() {
         onCancel={() => setCancelTarget(null)}
       />
 
-      <ReturnRequestModal
-        isOpen={!!returnModalItem}
-        orderItemId={returnModalItem?.id || ""}
-        itemTitle={returnModalItem?.title || ""}
-        onClose={() => setReturnModalItem(null)}
-        onSubmitted={() => {
-          setReturnModalItem(null);
-          load();
-        }}
-      />
     </div>
   );
 }

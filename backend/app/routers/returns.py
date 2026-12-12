@@ -9,9 +9,16 @@ from app.core import error_tracking
 
 router = APIRouter()
 
-# The return window. products has no per-product window in the fresh food
-# schema, so every returnable item uses this value.
-RETURN_WINDOW_DAYS = 7
+# Fresh food: problems must be reported within 4 hours of delivery.
+RETURN_WINDOW_HOURS = 4
+
+# Only delivery problems are returnable. Change of mind and quality disputes
+# are not accepted for food and groceries.
+ALLOWED_RETURN_REASONS = {
+    "Damaged or spoiled item",
+    "Wrong item received",
+    "Missing items",
+}
 
 
 class ReturnRequestIn(BaseModel):
@@ -23,7 +30,10 @@ class ReturnRequestIn(BaseModel):
 
 @router.post("")
 def create_return_request(payload: ReturnRequestIn, user_id: str = Depends(get_current_user_id)):
-    sb = get_supabase()
+    # Returns are handled manually by the team. Customers can't raise a
+    # return or exchange in the app.
+    raise HTTPException(403, "Returns and exchanges aren't available in the app. Please contact support.")
+    sb = get_supabase()  # noqa: unreachable, kept until the manual flow is built
 
     # Confirm the order item belongs to this user, and pull the parent
     # order's status/delivered_at to enforce eligibility — never trust
@@ -62,15 +72,16 @@ def create_return_request(payload: ReturnRequestIn, user_id: str = Depends(get_c
             f"'{product.get('title', 'This item')}' is marked as non-returnable by the seller "
             "and can't be returned or exchanged.",
         )
-    return_window_days = RETURN_WINDOW_DAYS
+    if payload.reason not in ALLOWED_RETURN_REASONS:
+        raise HTTPException(400, "Please choose damaged, wrong or missing items as the reason.")
 
     # No delivery date means the window can't be measured. It used to skip the
     # check entirely, which left such an order returnable for ever.
     if not order.get("delivered_at"):
         raise HTTPException(400, "We can't confirm this order's delivery date yet. Please contact support to start a return.")
     delivered_at = datetime.fromisoformat(order["delivered_at"].replace("Z", "+00:00"))
-    if datetime.now(timezone.utc) - delivered_at > timedelta(days=return_window_days):
-        raise HTTPException(400, f"The {return_window_days}-day return window for this item has passed")
+    if datetime.now(timezone.utc) - delivered_at > timedelta(hours=RETURN_WINDOW_HOURS):
+        raise HTTPException(400, f"Problems must be reported within {RETURN_WINDOW_HOURS} hours of delivery")
 
     existing = sb.table("return_requests").select("id, status").eq("order_item_id", payload.order_item_id).maybe_single().execute()
     if existing and existing.data:
