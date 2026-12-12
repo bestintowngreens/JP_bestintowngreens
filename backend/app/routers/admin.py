@@ -9,7 +9,9 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 import csv
 import io
-from app.core.service_area import refresh_pincode_service_area
+from app.core.service_area import invalidate_cache
+from app.core.ola_maps import search_places
+from app.core.ola_maps import OlaMapsError
 from app.core.supabase_client import get_supabase
 from app.core.roles import require_admin
 from app.core.order_state import assert_valid_transition, ORDER_STATUSES
@@ -1244,72 +1246,6 @@ def list_delivery_areas():
     return {"items": rows}
 
 
-@router.post("/delivery-areas")
-def add_delivery_area(payload: DeliveryAreaIn):
-    pincode = payload.pincode.strip()
-    if not _PINCODE_RE.match(pincode):
-        raise HTTPException(400, "PIN code must be exactly 6 digits")
-    area_name = _normalize_areas(payload.area_name)
-    city = payload.city.strip()
-    if not area_name or not city:
-        raise HTTPException(400, "Area name and city are required")
-    sb = get_supabase()
-    existing = sb.table("serviceable_pincodes").select("pincode").eq("pincode", pincode).execute()
-    if existing.data:
-        # Already saved: merge the new localities into the existing list, so
-        # nothing already saved is lost and no name is repeated. The on/paused
-        # state is left as it is.
-        current = sb.table("serviceable_pincodes").select("area_name").eq("pincode", pincode).maybe_single().execute()
-        saved_names = (current.data or {}).get("area_name") or ""
-        merged = _normalize_areas(f"{saved_names}, {area_name}")
-        upd = sb.table("serviceable_pincodes").update({"area_name": merged, "city": city}).eq("pincode", pincode).execute()
-        summary = refresh_pincode_service_area(sb, pincode, merged, city)
-        row = upd.data[0] if upd.data else {"pincode": pincode}
-        return {**row, "service_area": summary}
-    res = (
-        sb.table("serviceable_pincodes")
-        .insert({"pincode": pincode, "area_name": area_name, "city": city, "is_active": payload.is_active})
-        .execute()
-    )
-    summary = refresh_pincode_service_area(sb, pincode, area_name, city)
-    row = res.data[0] if res.data else {"pincode": pincode}
-    return {**row, "service_area": summary}
-
-
-@router.patch("/delivery-areas/{pincode}")
-def update_delivery_area(pincode: str, payload: DeliveryAreaUpdate):
-    updates = payload.model_dump(exclude_none=True)
-    if "area_name" in updates:
-        updates["area_name"] = _normalize_areas(updates["area_name"])
-        if not updates["area_name"]:
-            raise HTTPException(400, "Area name cannot be empty")
-    if "city" in updates:
-        updates["city"] = updates["city"].strip()
-        if not updates["city"]:
-            raise HTTPException(400, "City cannot be empty")
-    if not updates:
-        raise HTTPException(400, "No fields to update")
-    sb = get_supabase()
-    res = sb.table("serviceable_pincodes").update(updates).eq("pincode", pincode).execute()
-    if not res.data:
-        raise HTTPException(404, "PIN code not found")
-    row = res.data[0]
-    if "area_name" in updates or "city" in updates:
-        summary = refresh_pincode_service_area(sb, pincode, row.get("area_name") or "", row.get("city") or "")
-        return {**row, "service_area": summary}
-    return row
-
-
-@router.post("/delivery-areas/{pincode}/rebuild-service-area")
-def rebuild_delivery_service_area(pincode: str):
-    """Re-run the locality lookup and 3 km service area for one PIN."""
-    sb = get_supabase()
-    row = sb.table("serviceable_pincodes").select("area_name, city").eq("pincode", pincode).execute().data
-    if not row:
-        raise HTTPException(404, "PIN code not found")
-    return refresh_pincode_service_area(sb, pincode, row[0].get("area_name") or "", row[0].get("city") or "")
-
-
 @router.delete("/delivery-areas/{pincode}")
 def delete_delivery_area(pincode: str):
     sb = get_supabase()
@@ -1401,3 +1337,112 @@ def save_delivery_slots(payload: SlotCapacityIn):
     except Exception:
         raise HTTPException(400, "Could not save. Capacity can't be lower than orders already booked in a slot.")
     return {"saved": len(rows)}
+
+
+
+# ---- Delivery localities (locality-first; PIN comes from Ola) ----
+from typing import Optional
+
+
+class LocalityIn(BaseModel):
+    name: str
+    city: str
+    pincode: Optional[str] = None
+    lat: float
+    lng: float
+
+
+class LocalityUpdate(BaseModel):
+    is_active: bool
+
+
+def _clean_locality(payload: LocalityIn) -> dict:
+    name = (payload.name or "").strip()
+    city = (payload.city or "").strip()
+    if not name or not city:
+        raise HTTPException(400, "Locality name and city are required")
+    if not (-90 <= payload.lat <= 90 and -180 <= payload.lng <= 180):
+        raise HTTPException(400, "Invalid coordinates")
+    pin = (payload.pincode or "").strip() or None
+    if pin and not _PINCODE_RE.match(pin):
+        raise HTTPException(400, "PIN code must be exactly 6 digits")
+    return {"name": name, "city": city, "pincode": pin, "lat": payload.lat, "lng": payload.lng}
+
+
+@router.get("/delivery-localities")
+def list_localities():
+    sb = get_supabase()
+    rows = sb.table("delivery_localities").select("*").order("city").order("name").execute().data
+    return {"items": rows or []}
+
+
+@router.get("/delivery-localities/search")
+def search_localities(name: str, city: str = "Coimbatore"):
+    """Ola's matches for a typed locality name. The admin picks one."""
+    name = (name or "").strip()
+    if len(name) < 2:
+        return {"items": []}
+    try:
+        hits = search_places(f"{name}, {city}, Tamil Nadu, India")
+    except OlaMapsError as e:
+        raise HTTPException(502, str(e))
+    items = [h for h in hits if "tamil nadu" in (h.get("state") or "").lower() or not h.get("state")]
+    return {"items": items}
+
+
+@router.post("/delivery-localities")
+def add_locality(payload: LocalityIn):
+    row = _clean_locality(payload)
+    sb = get_supabase()
+    try:
+        res = sb.table("delivery_localities").insert(row).execute()
+    except Exception as e:
+        if "duplicate" in str(e).lower() or "unique" in str(e).lower():
+            raise HTTPException(409, f"{row['name']}, {row['city']} is already added.")
+        raise
+    invalidate_cache()
+    if row["pincode"]:
+        # Slot capacity is kept per PIN, so the PIN must exist in serviceable_pincodes.
+        have = sb.table("serviceable_pincodes").select("pincode").eq("pincode", row["pincode"]).execute().data
+        if not have:
+            sb.table("serviceable_pincodes").insert(
+                {"pincode": row["pincode"], "area_name": row["name"], "city": row["city"], "is_active": True}
+            ).execute()
+    return res.data[0] if res.data else row
+
+
+@router.get("/delivery-slot-pins")
+def slot_pins():
+    """PIN codes that have at least one active locality, with their localities, for the slot page."""
+    sb = get_supabase()
+    rows = sb.table("delivery_localities").select("name, city, pincode").eq("is_active", True).execute().data or []
+    grouped = {}
+    for r in rows:
+        pin = r.get("pincode")
+        if not pin:
+            continue
+        g = grouped.setdefault(pin, {"pincode": pin, "city": r["city"], "names": []})
+        g["names"].append(r["name"])
+    items = [
+        {"pincode": g["pincode"], "city": g["city"], "area_name": ", ".join(sorted(g["names"]))}
+        for g in sorted(grouped.values(), key=lambda g: g["pincode"])
+    ]
+    return {"items": items}
+
+
+@router.patch("/delivery-localities/{locality_id}")
+def update_locality(locality_id: str, payload: LocalityUpdate):
+    sb = get_supabase()
+    res = sb.table("delivery_localities").update({"is_active": payload.is_active}).eq("id", locality_id).execute()
+    if not res.data:
+        raise HTTPException(404, "Locality not found")
+    invalidate_cache()
+    return res.data[0]
+
+
+@router.delete("/delivery-localities/{locality_id}")
+def delete_locality(locality_id: str):
+    sb = get_supabase()
+    sb.table("delivery_localities").delete().eq("id", locality_id).execute()
+    invalidate_cache()
+    return {"deleted": True}

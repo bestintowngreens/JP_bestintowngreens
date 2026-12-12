@@ -247,9 +247,6 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
     # rejected request leaves nothing behind to clean up.
     address = _require_own_address(sb, payload.address_id, user_id)
     address_id = address["id"]
-    pincode_ok = sb.rpc("is_serviceable_pincode", {"p_pincode": (address.get("pincode") or "").strip()}).execute().data
-    if pincode_ok is not True:
-        raise HTTPException(400, "Sorry, delivery is not available at this PIN code yet.")
     # The exact spot must lie inside the 3 km service area, not only the PIN.
     if address.get("lat") is None or address.get("lng") is None:
         raise HTTPException(400, "Please pin your exact delivery location on the map before checkout.")
@@ -431,8 +428,6 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
         try:
             # The database allow-list (serviceable_pincodes) is checked here too,
             # so an activated-off PIN code is refused even if settings allow it.
-            if sb.rpc("is_serviceable_pincode", {"p_pincode": address["pincode"]}).execute().data is False:
-                raise RuntimeError("PINCODE_NOT_SERVICEABLE")
             sb.rpc("reserve_delivery_slot", {
                 "p_order_id": order["id"],
                 "p_pincode": address["pincode"],

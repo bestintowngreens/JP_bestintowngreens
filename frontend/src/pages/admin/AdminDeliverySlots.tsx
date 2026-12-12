@@ -56,7 +56,7 @@ export default function AdminDeliverySlots() {
 
   useEffect(() => {
     adminApi
-      .get<{ items: Area[] }>("/admin/delivery-areas")
+      .get<{ items: Area[] }>("/admin/delivery-slot-pins")
       .then(({ data }) => {
         const active = data.items.filter((a) => a.is_active);
         setAreas(active);
@@ -125,7 +125,7 @@ export default function AdminDeliverySlots() {
   if (areas.length === 0) {
     return (
       <div className="rounded-card border border-border bg-white p-6 font-body text-sm text-gray-600">
-        Add a delivery area first on the Delivery Areas page. Slots are set per PIN code.
+        Add a locality first on the Delivery Areas page. Slots are set per PIN code.
       </div>
     );
   }

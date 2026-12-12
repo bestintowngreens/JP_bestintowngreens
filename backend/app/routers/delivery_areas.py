@@ -1,25 +1,25 @@
 import re
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app.core.service_area import locate, locate_detail
 from app.core.ola_maps import OlaMapsError, lookup_pincode, reverse_geocode, search_places
+from app.core.service_area import locate, locate_detail
 from app.core.supabase_client import get_supabase
 
 router = APIRouter()
 
 
 @router.get("")
-def list_active_delivery_areas():
-    """Public list of the PIN codes and localities we deliver to, managed in the
-    admin Delivery Areas page. Only active PINs are returned."""
+def list_active_localities():
+    """Public list of localities we deliver to (active only), for the location picker."""
     sb = get_supabase()
     rows = (
-        sb.table("serviceable_pincodes")
-        .select("pincode, area_name, city")
+        sb.table("delivery_localities")
+        .select("name, city, pincode")
         .eq("is_active", True)
         .order("city")
-        .order("pincode")
+        .order("name")
         .execute()
         .data
     )
@@ -31,21 +31,21 @@ class PointIn(BaseModel):
     lng: float
 
 
-@router.post("/check")
-def check_delivery_point(point: PointIn):
-    """Is this map point inside a delivery service area? Used by the location
-    picker before the customer can confirm a spot."""
+def _valid_point(point: PointIn) -> None:
     if not (-90 <= point.lat <= 90 and -180 <= point.lng <= 180):
         raise HTTPException(400, "Invalid coordinates")
+
+
+@router.post("/check")
+def check_delivery_point(point: PointIn):
+    _valid_point(point)
     return locate(get_supabase(), point.lat, point.lng)
 
 
 @router.post("/locate")
 def locate_delivery_point(point: PointIn):
-    """Location picker: serviceable or not, the three nearest localities, and how
-    far outside the service area the point is."""
-    if not (-90 <= point.lat <= 90 and -180 <= point.lng <= 180):
-        raise HTTPException(400, "Invalid coordinates")
+    """Location picker: inside or not, the three nearest localities, and how far outside."""
+    _valid_point(point)
     return locate_detail(get_supabase(), point.lat, point.lng)
 
 

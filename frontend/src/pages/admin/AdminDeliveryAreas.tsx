@@ -1,37 +1,48 @@
-import { friendlyError } from "../../lib/errorMessage";
 import { useEffect, useState } from "react";
-import BrandedLoader from "../../components/BrandedLoader";
+import { MapPin, Plus, Search, Trash2 } from "lucide-react";
 import ConfirmModal from "../../components/ConfirmModal";
-import EmptyState from "../../components/admin/EmptyState";
 import { useToast } from "../../components/admin/Toast";
-import { MapPin, Plus, Trash2 } from "lucide-react";
 import { adminApi } from "../../lib/adminApi";
+import { friendlyError } from "../../lib/errorMessage";
 
-interface DeliveryArea {
-  pincode: string;
-  area_name: string;
+// Delivery is defined by localities. Each one is found by name through Ola Maps,
+// which also supplies its PIN and coordinates. The PIN is shown for information only.
+interface Locality {
+  id: string;
+  name: string;
   city: string;
+  pincode: string | null;
+  lat: number;
+  lng: number;
   is_active: boolean;
+}
+
+interface Match {
+  label: string;
+  pincode: string;
+  city: string;
+  state: string;
+  lat: number;
+  lng: number;
 }
 
 export default function AdminDeliveryAreas() {
   const toast = useToast();
-  const [areas, setAreas] = useState<DeliveryArea[]>([]);
+  const [items, setItems] = useState<Locality[]>([]);
   const [loading, setLoading] = useState(true);
-  const [pincode, setPincode] = useState("");
-  const [areaName, setAreaName] = useState("");
-  const [city, setCity] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [lookingUp, setLookingUp] = useState(false);
-  const [lookupNote, setLookupNote] = useState<string | null>(null);
-  const [busyPin, setBusyPin] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<DeliveryArea | null>(null);
+  const [name, setName] = useState("");
+  const [city, setCity] = useState("Coimbatore");
+  const [searching, setSearching] = useState(false);
+  const [matches, setMatches] = useState<Match[]>([]);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<Locality | null>(null);
 
   const load = async () => {
     try {
-      const { data } = await adminApi.get<{ items: DeliveryArea[] }>("/admin/delivery-areas");
-      setAreas(data.items);
-    } catch (err: any) {
+      const { data } = await adminApi.get<{ items: Locality[] }>("/admin/delivery-localities");
+      setItems(data.items);
+    } catch (err) {
       toast.error(friendlyError(err, "Couldn't load delivery areas"));
     } finally {
       setLoading(false);
@@ -40,205 +51,193 @@ export default function AdminDeliveryAreas() {
 
   useEffect(() => {
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Once a full 6-digit PIN is typed, fetch its areas and district.
-  useEffect(() => {
-    if (!/^\d{6}$/.test(pincode)) {
-      setLookupNote(null);
+  const search = async () => {
+    setSearchError(null);
+    setMatches([]);
+    if (name.trim().length < 2) {
+      setSearchError("Type at least 2 letters of the locality name.");
       return;
     }
-    let cancelled = false;
-    setLookingUp(true);
-    setLookupNote(null);
-    adminApi
-      .get<{ city: string; state: string; area_name: string }>("/admin/delivery-areas/lookup", { params: { pincode } })
-      .then(({ data }) => {
-        if (cancelled) return;
-        setAreaName(data.area_name);
-        setCity(data.city);
-        const count = data.area_name.split(",").length;
-        setLookupNote(`Found ${count} area${count > 1 ? "s" : ""}. Edit them if needed.`);
-      })
-      .catch((err: any) => {
-        if (cancelled) return;
-        setLookupNote(friendlyError(err, "Couldn't fetch areas. Type them manually."));
-      })
-      .finally(() => {
-        if (!cancelled) setLookingUp(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [pincode]);
-
-  const add = async () => {
-    if (!/^\d{6}$/.test(pincode.trim()) || !areaName.trim() || !city.trim()) {
-      toast.error("Enter a 6-digit PIN, area name and city");
-      return;
-    }
-    setSaving(true);
+    setSearching(true);
     try {
-      await adminApi.post("/admin/delivery-areas", {
-        pincode: pincode.trim(),
-        area_name: areaName.trim(),
-        city: city.trim(),
-        is_active: true,
+      const { data } = await adminApi.get<{ items: Match[] }>("/admin/delivery-localities/search", {
+        params: { name: name.trim(), city: city.trim() || "Coimbatore" },
       });
-      const existed = areas.some((a) => a.pincode === pincode.trim());
-      toast.success(existed ? `Updated PIN ${pincode.trim()}` : `Added PIN ${pincode.trim()}`);
-      setPincode("");
-      setAreaName("");
-      setCity("");
-      setLookupNote(null);
-      await load();
-    } catch (err: any) {
-      toast.error(friendlyError(err, "Couldn't add that PIN code"));
+      if (!data.items.length) setSearchError("Ola found no match in Tamil Nadu. Check the spelling.");
+      setMatches(data.items);
+    } catch (err) {
+      setSearchError(friendlyError(err, "Search failed. Please try again."));
     } finally {
-      setSaving(false);
+      setSearching(false);
     }
   };
 
-  const toggle = async (area: DeliveryArea) => {
-    setBusyPin(area.pincode);
+  const add = async (m: Match) => {
+    setAdding(true);
     try {
-      await adminApi.patch(`/admin/delivery-areas/${area.pincode}`, { is_active: !area.is_active });
-      setAreas((prev) =>
-        prev.map((a) => (a.pincode === area.pincode ? { ...a, is_active: !a.is_active } : a))
-      );
-    } catch (err: any) {
-      toast.error(friendlyError(err, "Couldn't update that PIN code"));
+      await adminApi.post("/admin/delivery-localities", {
+        name: name.trim(),
+        city: city.trim() || m.city || "Coimbatore",
+        pincode: m.pincode || null,
+        lat: m.lat,
+        lng: m.lng,
+      });
+      toast.success(`${name.trim()} added${m.pincode ? ` (PIN ${m.pincode})` : ""}`);
+      setName("");
+      setMatches([]);
+      await load();
+    } catch (err) {
+      toast.error(friendlyError(err, "Couldn't add that locality"));
     } finally {
-      setBusyPin(null);
+      setAdding(false);
+    }
+  };
+
+  const toggle = async (l: Locality) => {
+    try {
+      await adminApi.patch(`/admin/delivery-localities/${l.id}`, { is_active: !l.is_active });
+      toast.success(l.is_active ? `${l.name} paused` : `${l.name} resumed`);
+      await load();
+    } catch (err) {
+      toast.error(friendlyError(err, "Couldn't update that locality"));
     }
   };
 
   const remove = async () => {
-    if (!deleteTarget) return;
-    const target = deleteTarget;
-    setDeleteTarget(null);
+    if (!removeTarget) return;
+    const target = removeTarget;
+    setRemoveTarget(null);
     try {
-      await adminApi.delete(`/admin/delivery-areas/${target.pincode}`);
-      toast.success(`Removed PIN ${target.pincode}`);
+      await adminApi.delete(`/admin/delivery-localities/${target.id}`);
+      toast.success(`${target.name} removed`);
       await load();
-    } catch (err: any) {
-      toast.error(friendlyError(err, "Couldn't remove that PIN code"));
+    } catch (err) {
+      toast.error(friendlyError(err, "Couldn't remove that locality"));
     }
   };
-
-  if (loading) return <BrandedLoader />;
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold text-ink">Delivery areas</h1>
-        <p className="mt-1 font-body text-sm text-gray-500">
-          Customers can only order to PIN codes that are on and listed here. Turn a PIN off to pause deliveries there.
+        <h1 className="font-display text-xl font-bold text-ink">Delivery areas</h1>
+        <p className="font-body text-sm text-gray-500">
+          Add localities by name. Ola Maps supplies the exact spot and PIN. Each locality covers a 3 km radius.
         </p>
       </div>
 
-      <div className="rounded-card border border-border bg-white p-4">
-        <h2 className="mb-3 font-body text-sm font-semibold text-ink">Add a PIN code</h2>
-        <div className="grid gap-3 sm:grid-cols-[140px_1fr_1fr_auto]">
+      <section className="rounded-xl border border-border bg-white p-4">
+        <h2 className="mb-3 font-body text-sm font-semibold text-ink">Add a locality</h2>
+        <div className="flex flex-col gap-2 md:flex-row">
           <input
-            value={pincode}
-            onChange={(e) => setPincode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-            placeholder="PIN (6 digits)"
-            inputMode="numeric"
-            className="rounded-lg border border-border px-3 py-2 font-body text-sm"
-          />
-          <input
-            value={areaName}
-            onChange={(e) => setAreaName(e.target.value)}
-            placeholder="Areas, separated by comma or /"
-            className="rounded-lg border border-border px-3 py-2 font-body text-sm"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && search()}
+            placeholder="Locality name, e.g. Keeranatham"
+            className="flex-1 rounded-lg border border-border px-3 py-2 font-body text-sm outline-none focus:ring-2 focus:ring-pink/20"
           />
           <input
             value={city}
             onChange={(e) => setCity(e.target.value)}
             placeholder="City"
-            className="rounded-lg border border-border px-3 py-2 font-body text-sm"
+            className="rounded-lg border border-border px-3 py-2 font-body text-sm outline-none focus:ring-2 focus:ring-pink/20 md:w-48"
           />
           <button
-            onClick={add}
-            disabled={saving}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-green px-4 py-2 font-body text-sm font-semibold text-white disabled:opacity-60"
+            type="button"
+            onClick={search}
+            disabled={searching}
+            className="flex items-center justify-center gap-2 rounded-lg bg-brand-green px-4 py-2 font-body text-sm font-semibold text-white disabled:opacity-60"
           >
-            <Plus size={14} /> Add
+            <Search size={16} /> {searching ? "Searching…" : "Search"}
           </button>
         </div>
-        <p className="mt-2 font-body text-xs text-gray-500">
-          {lookingUp
-            ? "Fetching areas for this PIN…"
-            : lookupNote || "Type a 6-digit PIN and the areas and city fill in automatically. Separate several areas with a comma or /."}
-        </p>
-      </div>
 
-      {areas.length === 0 ? (
-        <EmptyState
-          icon={MapPin}
-          title="No delivery PIN codes yet"
-          description="Add the PIN codes you deliver to. Until one is on, customers can't place orders."
-        />
-      ) : (
-        <div className="overflow-hidden rounded-card border border-border bg-white">
-          <table className="w-full text-left font-body text-sm">
-            <thead className="bg-gray-50 text-gray-500">
-              <tr>
-                <th className="px-4 py-2 font-semibold">PIN</th>
-                <th className="px-4 py-2 font-semibold">Area</th>
-                <th className="px-4 py-2 font-semibold">City</th>
-                <th className="px-4 py-2 font-semibold">Status</th>
-                <th className="px-4 py-2" />
-              </tr>
-            </thead>
-            <tbody>
-              {areas.map((a) => (
-                <tr key={a.pincode} className="border-t border-border">
-                  <td className="px-4 py-2 font-medium text-ink">{a.pincode}</td>
-                  <td className="px-4 py-2 text-ink">{a.area_name}</td>
-                  <td className="px-4 py-2 text-gray-500">{a.city}</td>
-                  <td className="px-4 py-2">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                          a.is_active ? "bg-brand-green/15 text-brand-green" : "bg-gray-50 text-gray-500"
-                        }`}
-                      >
-                        {a.is_active ? "Delivering" : "Paused"}
-                      </span>
-                      <button
-                        onClick={() => toggle(a)}
-                        disabled={busyPin === a.pincode}
-                        className="rounded-lg border border-border px-3 py-1 text-xs font-semibold text-ink hover:bg-gray-50 disabled:opacity-60"
-                      >
-                        {busyPin === a.pincode ? "Saving…" : a.is_active ? "Pause" : "Resume"}
-                      </button>
-                    </div>
-                  </td>
-                  <td className="px-4 py-2 text-right">
-                    <button
-                      onClick={() => setDeleteTarget(a)}
-                      className="rounded-lg p-2 text-gray-500 hover:text-red-600"
-                      aria-label={`Remove ${a.pincode}`}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        {searchError && <p className="mt-3 font-body text-xs text-red-600">{searchError}</p>}
+
+        {matches.length > 0 && (
+          <div className="mt-3 divide-y divide-border rounded-lg border border-border">
+            {matches.map((m, i) => (
+              <div key={`${m.label}-${i}`} className="flex items-center justify-between gap-3 px-3 py-2">
+                <div className="min-w-0">
+                  <p className="truncate font-body text-sm text-ink">{m.label}</p>
+                  <p className="font-body text-xs text-gray-500">
+                    PIN {m.pincode || "not given"} · {m.lat.toFixed(4)}, {m.lng.toFixed(4)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => add(m)}
+                  disabled={adding}
+                  className="flex shrink-0 items-center gap-1 rounded-lg border border-brand-green px-3 py-1.5 font-body text-xs font-semibold text-brand-green disabled:opacity-60"
+                >
+                  <Plus size={14} /> Add
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-xl border border-border bg-white">
+        <div className="border-b border-border px-4 py-3">
+          <h2 className="font-body text-sm font-semibold text-ink">Localities ({items.length})</h2>
         </div>
-      )}
+        {loading ? (
+          <p className="p-4 font-body text-sm text-gray-500">Loading…</p>
+        ) : items.length === 0 ? (
+          <p className="flex items-center gap-2 p-4 font-body text-sm text-gray-500">
+            <MapPin size={16} /> No localities yet. Search for one above.
+          </p>
+        ) : (
+          <div className="divide-y divide-border">
+            {items.map((l) => (
+              <div key={l.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <div>
+                  <p className="font-body text-sm font-semibold text-ink">{l.name}</p>
+                  <p className="font-body text-xs text-gray-500">
+                    {l.city} · PIN {l.pincode || "not given"}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 font-body text-xs font-semibold ${
+                      l.is_active ? "bg-green-50 text-brand-green" : "bg-gray-100 text-gray-500"
+                    }`}
+                  >
+                    {l.is_active ? "Delivering" : "Paused"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => toggle(l)}
+                    className="rounded-lg border border-border px-3 py-1.5 font-body text-xs font-semibold text-ink hover:bg-panel"
+                  >
+                    {l.is_active ? "Pause" : "Resume"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRemoveTarget(l)}
+                    aria-label={`Remove ${l.name}`}
+                    className="rounded-lg p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       <ConfirmModal
-        isOpen={!!deleteTarget}
-        title={`Remove PIN ${deleteTarget?.pincode ?? ""}?`}
-        message="Customers won't be able to order to this PIN. If it has past orders, it can't be removed; pause it instead."
-        confirmLabel="Remove" danger
+        isOpen={!!removeTarget}
+        title="Remove locality?"
+        message={`Remove ${removeTarget?.name ?? ""}? Customers in its 3 km area will no longer be able to order there.`}
+        confirmLabel="Remove"
+        danger
         onConfirm={remove}
-        onCancel={() => setDeleteTarget(null)}
+        onCancel={() => setRemoveTarget(null)}
       />
     </div>
   );

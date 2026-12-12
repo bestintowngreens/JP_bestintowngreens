@@ -28,11 +28,6 @@ interface LocateResponse {
   distance_to_area_m: number;
 }
 
-interface DeliveryAreaRow {
-  pincode: string;
-  area_name: string;
-  city: string;
-}
 
 const STATE = "Tamil Nadu";
 
@@ -54,20 +49,14 @@ export default function LocationModal({ isOpen, onClose }: LocationModalProps) {
     setLoading(true);
     setLoadError(null);
     api
-      .get<{ items: DeliveryAreaRow[] }>("/delivery-areas")
+      .get<{ items: { name: string; city: string; pincode: string | null }[] }>("/delivery-areas")
       .then(({ data }) => {
         if (cancelled) return;
-        const seen = new Set<string>();
-        const list: Locality[] = [];
-        for (const row of data.items) {
-          for (const raw of row.area_name.split(/[,/]/)) {
-            const label = raw.trim();
-            const key = `${row.pincode}-${label.toLowerCase()}`;
-            if (!label || seen.has(key)) continue;
-            seen.add(key);
-            list.push({ label, pincode: row.pincode, city: row.city });
-          }
-        }
+        const list: Locality[] = data.items.map((row) => ({
+          label: row.name,
+          pincode: row.pincode || "",
+          city: row.city,
+        }));
         setLocalities(list);
       })
       .catch(() => {
