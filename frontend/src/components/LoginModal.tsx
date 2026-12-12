@@ -1,3 +1,4 @@
+import { friendlyError } from "../lib/errorMessage";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
@@ -70,7 +71,7 @@ export default function LoginModal({ isOpen, onClose, action }: LoginModalProps)
       resetAndClose();
       if (!executed) return;
     } catch (err: any) {
-      const msg = err?.response?.data?.detail || "Could not complete your request";
+      const msg = friendlyError(err, "Could not complete your request");
       setError(`${msg}. Please try again manually.`);
     }
   };
@@ -96,7 +97,7 @@ export default function LoginModal({ isOpen, onClose, action }: LoginModalProps)
         if (err?.response?.status === 404) {
           setNoAccountEmail(email);
         } else {
-          setError(err?.response?.data?.detail || "Sign in failed. Please try again.");
+          setError(friendlyError(err, "Sign in failed. Please try again."));
         }
       }
       setLoading(false);
@@ -153,7 +154,7 @@ export default function LoginModal({ isOpen, onClose, action }: LoginModalProps)
       const res = await api.post("/auth/verify-otp", { login_id: loginId, otp_code: otpCode });
       await completeLogin(res.data.access_token, res.data.refresh_token);
     } catch (err: any) {
-      setError(err?.response?.data?.detail || "Incorrect code. Please try again.");
+      setError(friendlyError(err, "Incorrect code. Please try again."));
     }
     setLoading(false);
   };

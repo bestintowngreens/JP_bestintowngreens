@@ -1,3 +1,4 @@
+import { friendlyError } from "../lib/errorMessage";
 import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import { api } from "../lib/api";
 import { CartItem } from "../lib/types";
@@ -51,7 +52,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setLoadError(null);
     } catch (err: any) {
       if (mine !== latestRefresh.current) return;
-      setLoadError(err?.response?.data?.detail || "Couldn't load your bag. Please try again.");
+      setLoadError(friendlyError(err, "Couldn't load your bag. Please try again."));
     } finally {
       if (mine === latestRefresh.current) setLoading(false);
     }
@@ -65,7 +66,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const notifyUnlessAuthIssue = (err: any) => {
     const status = err?.response?.status;
     if (status !== 401 && status !== 422) {
-      showToast(err?.response?.data?.detail || "Couldn't update your bag. Please try again.");
+      showToast(friendlyError(err, "Couldn't update your bag. Please try again."));
     }
   };
 

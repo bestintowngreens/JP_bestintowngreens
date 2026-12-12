@@ -1,3 +1,4 @@
+import { friendlyError } from "../../lib/errorMessage";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import BrandedLoader from "../../components/BrandedLoader";
@@ -108,7 +109,7 @@ function RequestCard({ request, onReviewed }: { request: ChangeRequest; onReview
       // reject/approve) already decided this request — see the CAS guard
       // in admin_sellers.py. Show that real reason rather than a generic
       // failure message.
-      toast.error(err?.response?.data?.detail || "Couldn't approve that request — try again.");
+      toast.error(friendlyError(err, "Couldn't approve that request — try again."));
       onReviewed();
     } finally {
       setBusy(false);
@@ -125,7 +126,7 @@ function RequestCard({ request, onReviewed }: { request: ChangeRequest; onReview
       toast.success(`"${title}" rejected.`);
       onReviewed();
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Couldn't reject that request — try again.");
+      toast.error(friendlyError(err, "Couldn't reject that request — try again."));
     } finally {
       setBusy(false);
     }
@@ -141,7 +142,7 @@ function RequestCard({ request, onReviewed }: { request: ChangeRequest; onReview
       toast.success(`Sent "${title}" back to the seller for revision.`);
       onReviewed();
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Couldn't request a revision — try again.");
+      toast.error(friendlyError(err, "Couldn't request a revision — try again."));
     } finally {
       setBusy(false);
     }

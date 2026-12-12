@@ -1,3 +1,4 @@
+import { friendlyError } from "../../lib/errorMessage";
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import SellerPagination from "../../components/seller/SellerPagination";
@@ -46,7 +47,7 @@ export default function SellerOrders() {
       await api.put(`/seller/orders/${itemId}/fulfill`, { status, tracking_number: tracking, courier_name: courier });
     } catch (err: any) {
       // e.g. 409 when the order hasn't been paid (or was cancelled/refunded).
-      showToast(err?.response?.data?.detail || "Couldn't update this order. Please try again.");
+      showToast(friendlyError(err, "Couldn't update this order. Please try again."));
     }
     try {
       await load();

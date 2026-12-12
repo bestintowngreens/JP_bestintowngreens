@@ -1,3 +1,4 @@
+import { friendlyError } from "../lib/errorMessage";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useCart } from "../hooks/useCart";
@@ -218,7 +219,7 @@ export default function Checkout() {
             if (!buyNow) coupon.remove();
             navigate("/orders", { state: { justPlaced: true } });
           } catch (err: any) {
-            setError(err?.response?.data?.detail || "We couldn't confirm your payment yet. If money was deducted, your order will appear in My Orders shortly — please check there before paying again.");
+            setError(friendlyError(err, "We couldn't confirm your payment yet. If money was deducted, your order will appear in My Orders shortly — please check there before paying again."));
             setPlacing(false);
           }
         },

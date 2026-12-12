@@ -1,3 +1,4 @@
+import { friendlyError } from "../../lib/errorMessage";
 import { Dispatch, SetStateAction } from "react";
 import { X, AlertCircle, Plus } from "lucide-react";
 import { api } from "../../lib/api";
@@ -60,7 +61,7 @@ export default function ImageManager({
         onChange((prev) =>
           prev.map((s) =>
             s.id === slotId
-              ? { ...s, uploading: false, error: err?.response?.data?.detail || "Upload failed" }
+              ? { ...s, uploading: false, error: friendlyError(err, "Upload failed") }
               : s
           )
         );

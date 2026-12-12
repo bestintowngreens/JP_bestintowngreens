@@ -1,3 +1,4 @@
+import { friendlyError } from "../../lib/errorMessage";
 import { useEffect, useState } from "react";
 import BrandedLoader from "../../components/BrandedLoader";
 import ConfirmModal from "../../components/ConfirmModal";
@@ -31,7 +32,7 @@ export default function AdminDeliveryAreas() {
       const { data } = await adminApi.get<{ items: DeliveryArea[] }>("/admin/delivery-areas");
       setAreas(data.items);
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Couldn't load delivery areas");
+      toast.error(friendlyError(err, "Couldn't load delivery areas"));
     } finally {
       setLoading(false);
     }
@@ -61,7 +62,7 @@ export default function AdminDeliveryAreas() {
       })
       .catch((err: any) => {
         if (cancelled) return;
-        setLookupNote(err?.response?.data?.detail || "Couldn't fetch areas. Type them manually.");
+        setLookupNote(friendlyError(err, "Couldn't fetch areas. Type them manually."));
       })
       .finally(() => {
         if (!cancelled) setLookingUp(false);
@@ -92,7 +93,7 @@ export default function AdminDeliveryAreas() {
       setLookupNote(null);
       await load();
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Couldn't add that PIN code");
+      toast.error(friendlyError(err, "Couldn't add that PIN code"));
     } finally {
       setSaving(false);
     }
@@ -106,7 +107,7 @@ export default function AdminDeliveryAreas() {
         prev.map((a) => (a.pincode === area.pincode ? { ...a, is_active: !a.is_active } : a))
       );
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Couldn't update that PIN code");
+      toast.error(friendlyError(err, "Couldn't update that PIN code"));
     } finally {
       setBusyPin(null);
     }
@@ -121,7 +122,7 @@ export default function AdminDeliveryAreas() {
       toast.success(`Removed PIN ${target.pincode}`);
       await load();
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Couldn't remove that PIN code");
+      toast.error(friendlyError(err, "Couldn't remove that PIN code"));
     }
   };
 

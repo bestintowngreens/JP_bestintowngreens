@@ -1,3 +1,4 @@
+import { friendlyError } from "../lib/errorMessage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 
@@ -68,7 +69,7 @@ export function useCoupon(subtotal: number, enabled = true) {
             setDiscount(0);
             setCode(null);
             writeStored(null);
-            setMessage(err?.response?.data?.detail || "Invalid coupon");
+            setMessage(friendlyError(err, "Invalid coupon"));
           } else {
             // Rate limit / network / server trouble says nothing about the
             // coupon itself, so keep it and the last known discount.

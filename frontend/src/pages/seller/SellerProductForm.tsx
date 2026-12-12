@@ -1,3 +1,4 @@
+import { friendlyError } from "../../lib/errorMessage";
 import { useEffect, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { api } from "../../lib/api";
@@ -70,7 +71,7 @@ export default function SellerProductForm() {
         setImages(urls.map((url: string, i: number) => ({ id: `existing-${i}`, url, uploading: false })));
       })
       .catch((err: any) => {
-        setMessage({ type: "error", text: err?.response?.data?.detail || "Product not found." });
+        setMessage({ type: "error", text: friendlyError(err, "Product not found.") });
       })
       .finally(() => setLoadingProduct(false));
   }, [id, isEditMode]);
@@ -153,7 +154,7 @@ export default function SellerProductForm() {
         setTimeout(() => navigate("/seller/products"), 1200);
       }
     } catch (err: any) {
-      setMessage({ type: "error", text: err?.response?.data?.detail || "Something went wrong." });
+      setMessage({ type: "error", text: friendlyError(err, "Something went wrong.") });
     } finally {
       setSaving(false);
     }

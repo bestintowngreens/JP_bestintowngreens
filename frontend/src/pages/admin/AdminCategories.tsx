@@ -1,3 +1,4 @@
+import { friendlyError } from "../../lib/errorMessage";
 import { useEffect, useState } from "react";
 import BrandedLoader from "../../components/BrandedLoader";
 import EmptyState from "../../components/admin/EmptyState";
@@ -51,7 +52,7 @@ export default function AdminCategories() {
       setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, image_url: res.data.image_url } : c)));
       toast.success("Category image updated");
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Couldn't upload that image");
+      toast.error(friendlyError(err, "Couldn't upload that image"));
     } finally {
       setUploadingId(null);
     }
@@ -68,7 +69,7 @@ export default function AdminCategories() {
       setNewName("");
       toast.success(`Added "${created.name}"`);
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Couldn't create that category");
+      toast.error(friendlyError(err, "Couldn't create that category"));
     } finally {
       setCreating(false);
     }
@@ -90,7 +91,7 @@ export default function AdminCategories() {
       toast.success("Category renamed");
       load(); // refresh slug too, which the optimistic update above can't compute
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Couldn't rename that category");
+      toast.error(friendlyError(err, "Couldn't rename that category"));
     } finally {
       setSaving(false);
     }
@@ -105,7 +106,7 @@ export default function AdminCategories() {
       toast.success(`Deleted "${deleteTarget.name}"`);
       setDeleteTarget(null);
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Couldn't delete that category");
+      toast.error(friendlyError(err, "Couldn't delete that category"));
     } finally {
       setDeleting(false);
     }

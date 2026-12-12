@@ -1,3 +1,4 @@
+import { friendlyError } from "../../lib/errorMessage";
 import { useState } from "react";
 import { Download, Upload } from "lucide-react";
 import { api } from "../../lib/api";
@@ -62,7 +63,7 @@ export default function CsvImportPanel({
       setResult(res.data);
       onDone?.(res.data.created);
     } catch (err: any) {
-      setFileError(err?.response?.data?.detail || "Import failed");
+      setFileError(friendlyError(err, "Import failed"));
     } finally {
       setBusy(false);
     }

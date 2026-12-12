@@ -1,3 +1,4 @@
+import { friendlyError } from "../lib/errorMessage";
 import { useEffect, useState } from "react";
 import { Star, Loader2, ShieldCheck } from "lucide-react";
 import { api } from "../lib/api";
@@ -133,7 +134,7 @@ function ReviewForm({
       await api.post("/reviews", { product_id: productId, rating, title: title || null, body: body || null });
       onDone();
     } catch (err: any) {
-      setError(err?.response?.data?.detail || "Couldn't submit your review.");
+      setError(friendlyError(err, "Couldn't submit your review."));
     } finally {
       setSubmitting(false);
     }

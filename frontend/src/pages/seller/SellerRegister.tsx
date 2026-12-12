@@ -1,3 +1,4 @@
+import { friendlyError } from "../../lib/errorMessage";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { UploadCloud, CheckCircle2, X } from "lucide-react";
@@ -95,7 +96,7 @@ export default function SellerRegister() {
 
       navigate("/seller/thank-you");
     } catch (err: any) {
-      setError(err.response?.data?.detail || "Something went wrong. Please try again.");
+      setError(friendlyError(err, "Something went wrong. Please try again."));
     } finally {
       setLoading(false);
     }

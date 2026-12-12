@@ -1,3 +1,4 @@
+import { friendlyError } from "../../lib/errorMessage";
 import { useEffect, useMemo, useState } from "react";
 import BrandedLoader from "../../components/BrandedLoader";
 import { useToast } from "../../components/admin/Toast";
@@ -61,7 +62,7 @@ export default function AdminDeliverySlots() {
         setAreas(active);
         if (active.length) setPincode(active[0].pincode);
       })
-      .catch((err: any) => toast.error(err?.response?.data?.detail || "Couldn't load delivery areas"))
+      .catch((err: any) => toast.error(friendlyError(err, "Couldn't load delivery areas")))
       .finally(() => setLoading(false));
   }, []);
 
@@ -73,7 +74,7 @@ export default function AdminDeliverySlots() {
       });
       setRows(data.items);
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Couldn't load slots");
+      toast.error(friendlyError(err, "Couldn't load slots"));
     }
   };
 
@@ -113,7 +114,7 @@ export default function AdminDeliverySlots() {
       toast.success(`Saved ${data.saved} slot${data.saved === 1 ? "" : "s"}`);
       await loadRows();
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Couldn't save slots");
+      toast.error(friendlyError(err, "Couldn't save slots"));
     } finally {
       setSaving(false);
     }

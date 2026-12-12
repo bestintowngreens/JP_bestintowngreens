@@ -1,3 +1,4 @@
+import { friendlyError } from "../../lib/errorMessage";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
@@ -60,7 +61,7 @@ export default function AdminLogin() {
       setLoginId(res.data.login_id);
       setOtpStep(true);
     } catch (err: any) {
-      setError(err?.response?.data?.detail || "Sign in failed. Please try again.");
+      setError(friendlyError(err, "Sign in failed. Please try again."));
     } finally {
       setLoading(false);
     }
@@ -87,7 +88,7 @@ export default function AdminLogin() {
         setOtpStep(false);
         setOtpCode("");
       } else {
-        setError(err?.response?.data?.detail || "Incorrect code. Please try again.");
+        setError(friendlyError(err, "Incorrect code. Please try again."));
       }
     } finally {
       setLoading(false);

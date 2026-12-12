@@ -1,3 +1,4 @@
+import { friendlyError } from "../lib/errorMessage";
 import { useState } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
@@ -124,7 +125,7 @@ export default function Login() {
       const executed = await executePendingAction();
       if (!executed) navigate(from, { replace: true });
     } catch (err: any) {
-      const msg = err?.response?.data?.detail || "Could not complete your request";
+      const msg = friendlyError(err, "Could not complete your request");
       setPhoneError(`${msg}. Please try again manually.`);
     }
   };
@@ -143,7 +144,7 @@ export default function Login() {
       const executed = await executePendingAction();
       if (!executed) navigate(from, { replace: true });
     } catch (err: any) {
-      const msg = err?.response?.data?.detail || "Could not complete your request";
+      const msg = friendlyError(err, "Could not complete your request");
       setError(`${msg}. Please try again manually.`);
     }
   };
@@ -176,7 +177,7 @@ export default function Login() {
           setMode("signup");
           setSignupMsg("No account found for this email, so let's create one. Add your name and a password below.");
         } else {
-          setError(err?.response?.data?.detail || "Sign in failed. Please try again.");
+          setError(friendlyError(err, "Sign in failed. Please try again."));
         }
       }
       setLoading(false);
@@ -269,7 +270,7 @@ export default function Login() {
           await executePendingAction();
         } catch (err: any) {
           pendingFailed = true;
-          const msg = err?.response?.data?.detail || "Could not complete your request";
+          const msg = friendlyError(err, "Could not complete your request");
           setError(`${msg}. Please try again manually.`);
         }
         setLoading(false);
@@ -300,7 +301,7 @@ export default function Login() {
       const res = await api.post("/auth/verify-otp", { login_id: loginId, otp_code: otpCode });
       await completeLogin(res.data.access_token, res.data.refresh_token);
     } catch (err: any) {
-      setError(err?.response?.data?.detail || "Incorrect code. Please try again.");
+      setError(friendlyError(err, "Incorrect code. Please try again."));
     }
     setLoading(false);
   };

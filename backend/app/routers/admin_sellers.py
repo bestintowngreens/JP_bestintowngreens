@@ -212,7 +212,7 @@ async def approve_seller(seller_id: str, admin=Depends(require_admin)):
             }).eq("id", seller_id).execute()
 
         except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Failed to create auth user: {str(e)}")
+            raise HTTPException(status_code=500, detail="Couldn't create the seller's login. Please check the email and try again.")
     else:
         sb.table("sellers").update({
             "status": "approved",

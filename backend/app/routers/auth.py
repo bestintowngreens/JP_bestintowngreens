@@ -495,7 +495,7 @@ async def sms_hook(request: Request):
     body = await request.body()
 
     if not settings.SUPABASE_SMS_HOOK_SECRET:
-        raise HTTPException(500, "SUPABASE_SMS_HOOK_SECRET is not set")
+        raise HTTPException(503, "Phone sign-in isn't available yet. Please use email.")
 
     verified = verify_supabase_webhook(
         settings.SUPABASE_SMS_HOOK_SECRET,

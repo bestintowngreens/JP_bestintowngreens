@@ -1,3 +1,4 @@
+import { friendlyError } from "../../lib/errorMessage";
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import ConfirmModal from "../../components/ConfirmModal";
@@ -134,7 +135,7 @@ export default function AdminSellers() {
       setSellers((prev) => prev.map((s) => (s.id === id ? { ...s, commission_rate: rate } : s)));
       toast.success("Commission rate updated.");
     } catch (err: any) {
-      toast.error(err.response?.data?.detail || "Couldn't update commission rate.");
+      toast.error(friendlyError(err, "Couldn't update commission rate."));
     } finally {
       setSavingCommission(false);
     }
@@ -162,7 +163,7 @@ export default function AdminSellers() {
       toast.success("Seller approved.");
       await fetchSellers();
     } catch (err: any) {
-      toast.error(err.response?.data?.detail || "Approval failed.");
+      toast.error(friendlyError(err, "Approval failed."));
     } finally {
       setActionId(null);
     }
@@ -180,7 +181,7 @@ export default function AdminSellers() {
       toast.success("Seller application rejected.");
       await fetchSellers();
     } catch (err: any) {
-      toast.error(err.response?.data?.detail || "Rejection failed.");
+      toast.error(friendlyError(err, "Rejection failed."));
     } finally {
       setActionId(null);
     }
@@ -201,7 +202,7 @@ export default function AdminSellers() {
       toast.success("Requested more information from the seller.");
       await fetchSellers();
     } catch (err: any) {
-      toast.error(err.response?.data?.detail || "Request failed.");
+      toast.error(friendlyError(err, "Request failed."));
     } finally {
       setActionId(null);
     }
@@ -215,7 +216,7 @@ export default function AdminSellers() {
       toast.success("Seller suspended — their products are now hidden.");
       await fetchSellers();
     } catch (err: any) {
-      toast.error(err.response?.data?.detail || "Suspension failed.");
+      toast.error(friendlyError(err, "Suspension failed."));
     } finally {
       setActionId(null);
       setPendingSuspendId(null);

@@ -1,3 +1,4 @@
+import { friendlyError } from "../../lib/errorMessage";
 import { useEffect, useState } from "react";
 import BrandedLoader from "../../components/BrandedLoader";
 import { useParams, useNavigate } from "react-router-dom";
@@ -73,7 +74,7 @@ export default function AdminProductForm() {
       setNewCategoryName("");
       setAddingCategory(false);
     } catch (err: any) {
-      setCategoryError(err?.response?.data?.detail || "Couldn't create that category");
+      setCategoryError(friendlyError(err, "Couldn't create that category"));
     } finally {
       setCreatingCategory(false);
     }
@@ -212,7 +213,7 @@ export default function AdminProductForm() {
         resetForm();
       }
     } catch (err: any) {
-      setMessage({ type: "error", text: err?.response?.data?.detail || "Something went wrong." });
+      setMessage({ type: "error", text: friendlyError(err, "Something went wrong.") });
     } finally {
       setSubmitting(false);
     }

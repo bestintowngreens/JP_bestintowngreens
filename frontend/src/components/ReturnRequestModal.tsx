@@ -1,14 +1,13 @@
+import { friendlyError } from "../lib/errorMessage";
 import { useState } from "react";
 import { X } from "lucide-react";
 import { api } from "../lib/api";
 
+// Only these reasons are accepted. The backend enforces the same list.
 const REASONS = [
   "Damaged or spoiled item",
-  "Poor quality or not fresh",
   "Wrong item received",
   "Missing items",
-  "Not as described",
-  "Other",
 ];
 
 interface ReturnRequestModalProps {
@@ -46,7 +45,7 @@ export default function ReturnRequestModal({
       });
       onSubmitted();
     } catch (err: any) {
-      setError(err?.response?.data?.detail || "Couldn't submit your request. Please try again.");
+      setError(friendlyError(err, "Couldn't submit your request. Please try again."));
     } finally {
       setSubmitting(false);
     }

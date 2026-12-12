@@ -1,3 +1,4 @@
+import { friendlyError } from "../lib/errorMessage";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Package, Truck, RotateCcw, ChevronDown, Loader2 } from "lucide-react";
@@ -100,7 +101,7 @@ export default function Orders() {
       await api.post(`/orders/${orderId}/cancel`);
       load();
     } catch (err: any) {
-      setError(err?.response?.data?.detail || "Couldn't cancel this order.");
+      setError(friendlyError(err, "Couldn't cancel this order."));
     } finally {
       setCancellingId(null);
     }
@@ -115,7 +116,7 @@ export default function Orders() {
       await api.post(`/orders/items/${itemId}/confirm-delivery`);
       load();
     } catch (err: any) {
-      setError(err?.response?.data?.detail || "Couldn't confirm delivery. Please try again.");
+      setError(friendlyError(err, "Couldn't confirm delivery. Please try again."));
     } finally {
       setConfirmingItemId(null);
     }

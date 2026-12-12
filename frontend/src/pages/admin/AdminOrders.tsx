@@ -1,3 +1,4 @@
+import { friendlyError } from "../../lib/errorMessage";
 import { inr } from "../../lib/format";
 import { useEffect, useState } from "react";
 import BrandedLoader from "../../components/BrandedLoader";
@@ -100,7 +101,7 @@ export default function AdminOrders() {
       toast.success("Handed over to delivery.");
       load();
     } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Couldn't update delivery status.");
+      toast.error(friendlyError(err, "Couldn't update delivery status."));
     }
   };
 
