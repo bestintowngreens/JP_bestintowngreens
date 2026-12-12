@@ -33,15 +33,25 @@ function formatDate(dateStr) {
   }
 }
 
+// The products endpoint returns at most 100 per request, so page through it.
+// Requesting more than the cap is rejected, which previously left the sitemap
+// with no product URLs at all.
+async function fetchAllProducts() {
+  const all = [];
+  for (let offset = 0; offset < 100000; offset += 100) {
+    const res = await fetchJSON("/products?limit=100&offset=" + offset);
+    const items = res?.items || [];
+    all.push(...items);
+    if (items.length < 100) break;
+  }
+  return all;
+}
+
 async function generateSitemap() {
   console.log("???  Generating sitemap...");
 
-  const [categories, productsRes] = await Promise.all([
-    fetchJSON("/categories"),
-    fetchJSON("/products?limit=1000"),
-  ]);
-
-  const products = productsRes?.items || productsRes || [];
+  const categories = await fetchJSON("/categories");
+  const products = await fetchAllProducts();
 
   const urls = [
     { loc: BASE_URL, priority: 1.0, changefreq: "daily" },
@@ -68,7 +78,9 @@ async function generateSitemap() {
     { loc: BASE_URL + "/about", priority: 0.3, changefreq: "monthly" },
     { loc: BASE_URL + "/terms", priority: 0.3, changefreq: "monthly" },
     { loc: BASE_URL + "/privacy", priority: 0.3, changefreq: "monthly" },
-    { loc: BASE_URL + "/returns", priority: 0.3, changefreq: "monthly" }
+    { loc: BASE_URL + "/shipping", priority: 0.3, changefreq: "monthly" },
+    { loc: BASE_URL + "/faqs", priority: 0.3, changefreq: "monthly" },
+    { loc: BASE_URL + "/contact", priority: 0.3, changefreq: "monthly" }
   );
 
   const urlEntries = urls

@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import MapPinPicker from "../components/MapPinPicker";
+import { getPreciseLocation } from "../lib/preciseLocation";
+import { reverseGeocode } from "../lib/reverseGeocode";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "../context/AuthContext";
@@ -58,6 +61,8 @@ export default function Account() {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [detectingLocation, setDetectingLocation] = useState(false);
+  const [showMap, setShowMap] = useState(false);
+  const [fixAccuracy, setFixAccuracy] = useState<number | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
@@ -114,74 +119,36 @@ export default function Account() {
     }
   };
 
-  const detectLocation = () => {
+  const detectLocation = async () => {
     setDetectingLocation(true);
     setLocationError(null);
-
-    if (!navigator.geolocation) {
-      setLocationError("Geolocation is not supported by your browser.");
+    try {
+      const fix = await getPreciseLocation({ targetAccuracy: 30, timeoutMs: 20000 });
+      setForm((f) => ({ ...f, lat: fix.lat, lng: fix.lng }));
+      setFixAccuracy(fix.accuracy);
+      if (fix.accuracy > 50) {
+        setLocationError(`GPS accuracy is about ${Math.round(fix.accuracy)} m. Drag the pin to your exact door using "Pin on map".`);
+      }
+      const addr = await reverseGeocode(fix.lat, fix.lng);
+      setForm((f) => ({ ...f, ...addr }));
+    } catch (err) {
+      setLocationError(err instanceof Error ? err.message : "Couldn't detect your location. Please enter your address manually.");
+    } finally {
       setDetectingLocation(false);
-      return;
     }
-
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        const { latitude, longitude } = position.coords;
-        setForm((f) => ({ ...f, lat: latitude, lng: longitude }));
-
-        try {
-          const res = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`
-          );
-          if (!res.ok) throw new Error("Geocoding service unavailable");
-          const data = await res.json();
-          const addr = data.address || {};
-
-          const house = addr.house_number || addr.house_name || "";
-          const road = addr.road || addr.street || addr.suburb || addr.neighbourhood || "";
-          const line1Parts = [house, road].filter(Boolean);
-          const line1 = line1Parts.join(", ");
-
-          setForm((f) => ({
-            ...f,
-            line1: line1 || road || "",
-            line2: addr.suburb && addr.road ? addr.suburb : "",
-            city: addr.city || addr.town || addr.village || addr.county || "",
-            state: addr.state || addr.state_district || "",
-            pincode: addr.postcode || "",
-            // Nominatim has no single "district" field — state_district or
-            // county is the closest analog and is only used as a fallback
-            // when GPS is the source; the Pincode field's own lookup (via
-            // LocationFields) is the more reliable source for this and
-            // will overwrite it if the person also fills in a pincode.
-            district: addr.state_district || addr.county || f.district,
-            landmark: addr.landuse || addr.amenity || "",
-          }));
-        } catch {
-          setLocationError("Could not determine your full address from location. Coordinates saved — please fill in the remaining fields manually.");
-        }
-        setDetectingLocation(false);
-      },
-      (err) => {
-        let msg = "Unable to detect location. Please enter your address manually.";
-        if (err.code === 1) {
-          msg = "Location permission denied. Please enable location access in your browser settings or enter your address manually.";
-        } else if (err.code === 2) {
-          msg = "Location information is unavailable. Please enter your address manually.";
-        } else if (err.code === 3) {
-          msg = "Location detection timed out. Please try again or enter your address manually.";
-        }
-        setLocationError(msg);
-        setDetectingLocation(false);
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
-    );
   };
 
-  const openMapPicker = () => {
-    const lat = form.lat || 20.5937;
-    const lng = form.lng || 78.9629;
-    window.open(`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`, "_blank", "noopener,noreferrer");
+  const confirmPin = async (point: { lat: number; lng: number }) => {
+    setForm((f) => ({ ...f, lat: point.lat, lng: point.lng }));
+    setFixAccuracy(null);
+    setShowMap(false);
+    setLocationError(null);
+    try {
+      const addr = await reverseGeocode(point.lat, point.lng);
+      setForm((f) => ({ ...f, ...addr }));
+    } catch {
+      setLocationError("Pin saved. Couldn't read the address for it, so please check the fields.");
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -516,6 +483,14 @@ export default function Account() {
         </button>
       </div>
 
+      <MapPinPicker
+        isOpen={showMap}
+        start={form.lat && form.lng ? { lat: form.lat, lng: form.lng } : null}
+        accuracy={fixAccuracy}
+        onClose={() => setShowMap(false)}
+        onConfirm={confirmPin}
+      />
+
       {/* Address form */}
       {showForm && (
         <form onSubmit={handleSubmit} className="mb-6 space-y-4 border border-border bg-white p-4">
@@ -538,14 +513,14 @@ export default function Account() {
                 </>
               )}
             </button>
-            {form.lat && form.lng && (
+            {(
               <button
                 type="button"
-                onClick={openMapPicker}
+                onClick={() => setShowMap(true)}
                 className="flex items-center justify-center gap-1.5 border border-border bg-white px-3 py-2.5 font-body text-xs font-semibold text-muted transition-colors hover:bg-panel"
               >
                 <Navigation size={14} />
-                Map
+                Pin on map
               </button>
             )}
           </div>

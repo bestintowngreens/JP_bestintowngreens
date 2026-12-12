@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.core.rate_limit import limiter
 from app.core.product_schema import ProductInputError
 from app.routers import products, categories, home, cart, coupons, orders, admin, wishlist, auth, reviews, returns
+from app.routers import delivery_areas
 from app.routers.seller import router as seller_router
 from app.routers.admin_sellers import router as admin_sellers_router
 
@@ -51,6 +52,7 @@ app.include_router(products.router, prefix="/api/products", tags=["products"])
 app.include_router(cart.router, prefix="/api/cart", tags=["cart"])
 app.include_router(coupons.router, prefix="/api/coupons", tags=["coupons"])
 app.include_router(orders.router, prefix="/api/orders", tags=["orders"])
+app.include_router(delivery_areas.router, prefix="/api/delivery-areas", tags=["delivery-areas"])
 app.include_router(admin.router, prefix="/api/admin", tags=["admin"])
 app.include_router(wishlist.router, prefix="/api/wishlist", tags=["wishlist"])
 app.include_router(seller_router, prefix="/api/seller", tags=["seller"])

@@ -5,6 +5,7 @@ import { HelmetProvider } from "react-helmet-async";
 import * as Sentry from "@sentry/react";
 import App from "./App";
 import "./index.css";
+import "./pwa/registerPwa";
 
 // Only initializes if VITE_SENTRY_DSN is actually set at build time — a
 // local dev build with no DSN configured just skips this entirely, no

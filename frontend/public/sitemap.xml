@@ -21,7 +21,17 @@
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://jpsbestintowngreens.vercel.app/returns</loc>
+    <loc>https://jpsbestintowngreens.vercel.app/shipping</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://jpsbestintowngreens.vercel.app/faqs</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://jpsbestintowngreens.vercel.app/contact</loc>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
   </url>

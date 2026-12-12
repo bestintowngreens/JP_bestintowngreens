@@ -1,3 +1,4 @@
+import InstallAppBanner from "./components/InstallAppBanner";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { CartProvider } from "./hooks/useCart";
 import { WishlistProvider } from "./hooks/useWishlist";
@@ -169,6 +170,7 @@ function StorefrontShell() {
   return (
     <>
   <StickyTopNav />
+  <InstallAppBanner />
   {/* Storefront-only: an admin "request missing profile details" popup
       has no business appearing in the admin or seller shells. Mounted
       once here (not per-route) so it persists across in-app navigation

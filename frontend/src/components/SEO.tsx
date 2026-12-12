@@ -17,7 +17,7 @@ export default function SEO({
   title,
   description = "Shop fresh vegetables, fruits, groceries, snacks and homemade favourites at JP's Best in Town.",
   keywords = "vegetables, fruits, groceries, snacks, homemade food, local delivery",
-  image = `${SITE_URL}/og-image.jpg`,
+  image = `${SITE_URL}/icon-512.png`,
   url = SITE_URL,
   type = "website",
   price,
