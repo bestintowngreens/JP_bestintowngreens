@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { MapPin, Crosshair, X, Loader2, AlertCircle } from "lucide-react";
 import { DeliveryLocation, useLocation } from "../context/LocationContext";
 import { lookupPincodeDetails } from "../lib/indiaLocations";
-import { hasServiceAreaConfiguration, isServiceablePincode } from "../lib/serviceability";
+import { hasServiceAreaConfiguration, isServiceablePincode, loadServiceablePincodes } from "../lib/serviceability";
 
 interface LocationModalProps {
   isOpen: boolean;
@@ -121,11 +121,12 @@ export default function LocationModal({ isOpen, onClose }: LocationModalProps) {
     }
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const city = form.city.trim();
     const state = form.state.trim();
     const pincode = form.pincode.trim();
     if (!city || !state || !/^\d{6}$/.test(pincode)) return;
+    await loadServiceablePincodes();
     if (!hasServiceAreaConfiguration()) {
       setServiceabilityError("Delivery PIN codes are being configured. Please check back soon.");
       return;

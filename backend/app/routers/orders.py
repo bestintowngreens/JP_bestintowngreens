@@ -246,13 +246,8 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
     # rejected request leaves nothing behind to clean up.
     address = _require_own_address(sb, payload.address_id, user_id)
     address_id = address["id"]
-    allowed_pincodes = {
-        value.strip() for value in settings.SERVICEABLE_PINCODES.split(",")
-        if len(value.strip()) == 6 and value.strip().isdigit()
-    }
-    if not allowed_pincodes:
-        raise HTTPException(503, "Delivery areas are not configured yet. Please try again later.")
-    if (address.get("pincode") or "").strip() not in allowed_pincodes:
+    pincode_ok = sb.rpc("is_serviceable_pincode", {"p_pincode": (address.get("pincode") or "").strip()}).execute().data
+    if pincode_ok is not True:
         raise HTTPException(400, "Sorry, delivery is not available at this PIN code yet.")
 
     if payload.delivery_mode not in {"express", "same_day", "scheduled"}:

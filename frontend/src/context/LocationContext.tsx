@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode, useCallback } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "./AuthContext";
-import { isServiceablePincode } from "../lib/serviceability";
+import { isServiceablePincode, loadServiceablePincodes } from "../lib/serviceability";
 
 export interface DeliveryLocation {
   city: string;
@@ -36,6 +36,7 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     const load = async () => {
       setLoading(true);
       try {
+        await loadServiceablePincodes();
         // 1. Fast path: localStorage
         const stored = localStorage.getItem(STORAGE_KEY);
         let parsed: DeliveryLocation | null = null;
