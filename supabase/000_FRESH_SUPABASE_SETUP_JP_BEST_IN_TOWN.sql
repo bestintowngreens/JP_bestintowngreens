@@ -1197,3 +1197,14 @@ create policy admin_users_read_own on public.admin_users
 --   VALUES ('<AUTH_USER_UUID>', 'Admin Name', 'admin')
 --   ON CONFLICT (id) DO UPDATE SET role = 'admin';
 -- Configure PIN codes and delivery slots only after operations confirms them.
+
+-- Let the backend (service_role) use every table, sequence and function in public.
+grant usage on schema public to anon, authenticated, service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+grant all on all functions in schema public to service_role;
+
+-- Apply the same to tables created later.
+alter default privileges in schema public grant all on tables to service_role;
+alter default privileges in schema public grant all on sequences to service_role;
+alter default privileges in schema public grant all on functions to service_role;
