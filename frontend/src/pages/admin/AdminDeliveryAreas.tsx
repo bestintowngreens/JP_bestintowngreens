@@ -1,0 +1,197 @@
+import { useEffect, useState } from "react";
+import BrandedLoader from "../../components/BrandedLoader";
+import ConfirmModal from "../../components/ConfirmModal";
+import EmptyState from "../../components/admin/EmptyState";
+import { useToast } from "../../components/admin/Toast";
+import { MapPin, Plus, Trash2 } from "lucide-react";
+import { adminApi } from "../../lib/adminApi";
+
+interface DeliveryArea {
+  pincode: string;
+  area_name: string;
+  city: string;
+  is_active: boolean;
+}
+
+export default function AdminDeliveryAreas() {
+  const toast = useToast();
+  const [areas, setAreas] = useState<DeliveryArea[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [pincode, setPincode] = useState("");
+  const [areaName, setAreaName] = useState("");
+  const [city, setCity] = useState("Coimbatore");
+  const [saving, setSaving] = useState(false);
+  const [busyPin, setBusyPin] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeliveryArea | null>(null);
+
+  const load = async () => {
+    try {
+      const { data } = await adminApi.get<{ items: DeliveryArea[] }>("/admin/delivery-areas");
+      setAreas(data.items);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || "Couldn't load delivery areas");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const add = async () => {
+    if (!/^\d{6}$/.test(pincode.trim()) || !areaName.trim() || !city.trim()) {
+      toast.error("Enter a 6-digit PIN, area name and city");
+      return;
+    }
+    setSaving(true);
+    try {
+      await adminApi.post("/admin/delivery-areas", {
+        pincode: pincode.trim(),
+        area_name: areaName.trim(),
+        city: city.trim(),
+        is_active: true,
+      });
+      toast.success(`Added PIN ${pincode.trim()}`);
+      setPincode("");
+      setAreaName("");
+      await load();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || "Couldn't add that PIN code");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggle = async (area: DeliveryArea) => {
+    setBusyPin(area.pincode);
+    try {
+      await adminApi.patch(`/admin/delivery-areas/${area.pincode}`, { is_active: !area.is_active });
+      setAreas((prev) =>
+        prev.map((a) => (a.pincode === area.pincode ? { ...a, is_active: !a.is_active } : a))
+      );
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || "Couldn't update that PIN code");
+    } finally {
+      setBusyPin(null);
+    }
+  };
+
+  const remove = async () => {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setDeleteTarget(null);
+    try {
+      await adminApi.delete(`/admin/delivery-areas/${target.pincode}`);
+      toast.success(`Removed PIN ${target.pincode}`);
+      await load();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || "Couldn't remove that PIN code");
+    }
+  };
+
+  if (loading) return <BrandedLoader />;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display text-2xl font-bold text-ink">Delivery areas</h1>
+        <p className="mt-1 font-body text-sm text-gray-500">
+          Customers can only order to PIN codes that are on and listed here. Turn a PIN off to pause deliveries there.
+        </p>
+      </div>
+
+      <div className="rounded-card border border-border bg-white p-4">
+        <h2 className="mb-3 font-body text-sm font-semibold text-ink">Add a PIN code</h2>
+        <div className="grid gap-3 sm:grid-cols-[140px_1fr_1fr_auto]">
+          <input
+            value={pincode}
+            onChange={(e) => setPincode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            placeholder="PIN (6 digits)"
+            inputMode="numeric"
+            className="rounded-lg border border-border px-3 py-2 font-body text-sm"
+          />
+          <input
+            value={areaName}
+            onChange={(e) => setAreaName(e.target.value)}
+            placeholder="Area name, e.g. Keeranatham"
+            className="rounded-lg border border-border px-3 py-2 font-body text-sm"
+          />
+          <input
+            value={city}
+            onChange={(e) => setCity(e.target.value)}
+            placeholder="City"
+            className="rounded-lg border border-border px-3 py-2 font-body text-sm"
+          />
+          <button
+            onClick={add}
+            disabled={saving}
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-green px-4 py-2 font-body text-sm font-semibold text-white disabled:opacity-60"
+          >
+            <Plus size={14} /> Add
+          </button>
+        </div>
+      </div>
+
+      {areas.length === 0 ? (
+        <EmptyState
+          icon={MapPin}
+          title="No delivery PIN codes yet"
+          description="Add the PIN codes you deliver to. Until one is on, customers can't place orders."
+        />
+      ) : (
+        <div className="overflow-hidden rounded-card border border-border bg-white">
+          <table className="w-full text-left font-body text-sm">
+            <thead className="bg-gray-50 text-gray-500">
+              <tr>
+                <th className="px-4 py-2 font-semibold">PIN</th>
+                <th className="px-4 py-2 font-semibold">Area</th>
+                <th className="px-4 py-2 font-semibold">City</th>
+                <th className="px-4 py-2 font-semibold">Status</th>
+                <th className="px-4 py-2" />
+              </tr>
+            </thead>
+            <tbody>
+              {areas.map((a) => (
+                <tr key={a.pincode} className="border-t border-border">
+                  <td className="px-4 py-2 font-medium text-ink">{a.pincode}</td>
+                  <td className="px-4 py-2 text-ink">{a.area_name}</td>
+                  <td className="px-4 py-2 text-gray-500">{a.city}</td>
+                  <td className="px-4 py-2">
+                    <button
+                      onClick={() => toggle(a)}
+                      disabled={busyPin === a.pincode}
+                      className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                        a.is_active ? "bg-brand-green/15 text-brand-green" : "bg-gray-50 text-gray-500"
+                      } disabled:opacity-60`}
+                    >
+                      {a.is_active ? "Delivering" : "Paused"}
+                    </button>
+                  </td>
+                  <td className="px-4 py-2 text-right">
+                    <button
+                      onClick={() => setDeleteTarget(a)}
+                      className="rounded-lg p-2 text-gray-500 hover:text-red-600"
+                      aria-label={`Remove ${a.pincode}`}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <ConfirmModal
+        isOpen={!!deleteTarget}
+        title={`Remove PIN ${deleteTarget?.pincode ?? ""}?`}
+        message="Customers won't be able to order to this PIN. If it has past orders, it can't be removed; pause it instead."
+        confirmLabel="Remove" danger
+        onConfirm={remove}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </div>
+  );
+}

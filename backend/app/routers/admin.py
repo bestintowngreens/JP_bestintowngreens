@@ -1173,3 +1173,88 @@ async def import_products_csv(file: UploadFile = File(...), admin_id: str = Depe
     the seller CSV import (see CSV_FORMAT.md); only the actor differs."""
     content = await read_csv_upload(file)
     return import_products_from_csv(content, ActorContext.admin(admin_id))
+
+
+# ---------- Delivery areas (serviceable PIN codes) ----------
+
+class DeliveryAreaIn(BaseModel):
+    pincode: str
+    area_name: str
+    city: str
+    is_active: bool = True
+
+
+class DeliveryAreaUpdate(BaseModel):
+    area_name: str | None = None
+    city: str | None = None
+    is_active: bool | None = None
+
+
+_PINCODE_RE = re.compile(r"^[0-9]{6}$")
+
+
+@router.get("/delivery-areas")
+def list_delivery_areas():
+    sb = get_supabase()
+    rows = (
+        sb.table("serviceable_pincodes")
+        .select("pincode, area_name, city, is_active")
+        .order("pincode")
+        .execute()
+        .data
+    )
+    return {"items": rows}
+
+
+@router.post("/delivery-areas")
+def add_delivery_area(payload: DeliveryAreaIn):
+    pincode = payload.pincode.strip()
+    if not _PINCODE_RE.match(pincode):
+        raise HTTPException(400, "PIN code must be exactly 6 digits")
+    area_name = payload.area_name.strip()
+    city = payload.city.strip()
+    if not area_name or not city:
+        raise HTTPException(400, "Area name and city are required")
+    sb = get_supabase()
+    existing = sb.table("serviceable_pincodes").select("pincode").eq("pincode", pincode).execute()
+    if existing.data:
+        raise HTTPException(409, f"PIN code {pincode} is already in the list")
+    res = (
+        sb.table("serviceable_pincodes")
+        .insert({"pincode": pincode, "area_name": area_name, "city": city, "is_active": payload.is_active})
+        .execute()
+    )
+    return res.data[0] if res.data else {"pincode": pincode}
+
+
+@router.patch("/delivery-areas/{pincode}")
+def update_delivery_area(pincode: str, payload: DeliveryAreaUpdate):
+    updates = payload.model_dump(exclude_none=True)
+    if "area_name" in updates:
+        updates["area_name"] = updates["area_name"].strip()
+        if not updates["area_name"]:
+            raise HTTPException(400, "Area name cannot be empty")
+    if "city" in updates:
+        updates["city"] = updates["city"].strip()
+        if not updates["city"]:
+            raise HTTPException(400, "City cannot be empty")
+    if not updates:
+        raise HTTPException(400, "No fields to update")
+    sb = get_supabase()
+    res = sb.table("serviceable_pincodes").update(updates).eq("pincode", pincode).execute()
+    if not res.data:
+        raise HTTPException(404, "PIN code not found")
+    return res.data[0]
+
+
+@router.delete("/delivery-areas/{pincode}")
+def delete_delivery_area(pincode: str):
+    sb = get_supabase()
+    try:
+        res = sb.table("serviceable_pincodes").delete().eq("pincode", pincode).execute()
+    except Exception:
+        # Orders reference this PIN, so the database blocks the delete.
+        raise HTTPException(409, "This PIN code has orders, so it can't be deleted. Turn it off instead.")
+    if not res.data:
+        raise HTTPException(404, "PIN code not found")
+    return {"ok": True}
