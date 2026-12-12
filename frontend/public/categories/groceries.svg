@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Groceries">
+  <path d="M48 96 L 152 96 L 140 160 C 139 166, 134 170, 128 170 L 72 170 C 66 170, 61 166, 60 160 Z" fill="#0C831F"/>
+  <path d="M74 96 C 74 60, 126 60, 126 96" stroke="#5D4037" stroke-width="7" stroke-linecap="round" fill="none"/>
+  <rect x="66" y="112" width="20" height="30" rx="4" fill="#F8CB46"/>
+  <rect x="92" y="108" width="18" height="34" rx="4" fill="#F5862B"/>
+  <rect x="116" y="114" width="18" height="28" rx="4" fill="#E53935"/>
+  <ellipse cx="100" cy="180" rx="60" ry="6" fill="#0C831F" opacity="0.12"/>
+</svg>

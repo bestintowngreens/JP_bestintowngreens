@@ -4,7 +4,6 @@ import { useCart } from "../hooks/useCart";
 import { useAuth } from "../context/AuthContext";
 import { useLocation } from "../context/LocationContext";
 import { searchProducts } from "../lib/api";
-import MegaMenu from "./MegaMenu";
 import LocationModal from "./LocationModal";
 import { Search, MapPin, Shield, Store, Heart, Zap, ChevronDown, CalendarDays } from "lucide-react";
 
@@ -211,17 +210,6 @@ export default function StickyTopNav() {
               </Link>
             )}
 
-            <button
-              ref={mobileMenuTriggerRef}
-              type="button"
-              onClick={toggleMenu}
-              aria-expanded={menuOpen}
-              aria-controls="all-categories-menu"
-              aria-label="All categories"
-              className="flex h-10 w-10 items-center justify-center rounded-full text-brand-ink hover:bg-black/5 md:hidden"
-            >
-              <MenuIcon />
-            </button>
 
             <Link to={accountHref} aria-label="Account" className="flex h-10 w-10 items-center justify-center rounded-full text-brand-ink hover:bg-black/5">
               <AccountIcon />
@@ -377,43 +365,10 @@ export default function StickyTopNav() {
           </div>
 
           {/* category bar */}
-          <div className="border-t border-brand-line bg-white">
-            <div className="mx-auto flex max-w-7xl items-center gap-6 px-6 py-2.5">
-              <button
-                type="button"
-                ref={desktopMenuTriggerRef}
-                onClick={toggleMenu}
-                aria-expanded={menuOpen}
-                aria-controls="all-categories-menu"
-                className="flex shrink-0 items-center gap-1.5 border-r border-brand-line pr-6 font-body text-sm font-semibold text-brand-ink"
-              >
-                <MenuIcon />
-                All categories
-              </button>
-
-              <div className="flex flex-1 items-center gap-6 overflow-x-auto scrollbar-hide">
-                {SECONDARY_LINKS.map((link) => (
-                  <NavLink
-                    key={link.href}
-                    to={link.href}
-                    className={({ isActive }) =>
-                      `shrink-0 font-body text-sm font-semibold transition-colors ${
-                        isActive ? "text-brand-green" : "text-brand-ink/75 hover:text-brand-green"
-                      }`
-                    }
-                  >
-                    {link.label}
-                  </NavLink>
-                ))}
-              </div>
-            </div>
-          </div>
-
         </div>
 
       </header>
 
-      {menuOpen && <MegaMenu top={menuTop} onClose={() => closeMenu(true)} />}
 
       {/* Delivery promise: scrolls with the page (not sticky) so it never crowds the header. */}
       <div className="border-b border-brand-line bg-white">

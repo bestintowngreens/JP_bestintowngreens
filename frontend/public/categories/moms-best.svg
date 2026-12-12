@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Mom's Best">
+  <rect x="60" y="72" width="80" height="96" rx="14" fill="#FFF4D6" stroke="#E0A800" stroke-width="4"/>
+  <rect x="52" y="54" width="96" height="22" rx="8" fill="#0C831F"/>
+  <path d="M100 124 C 92 118, 84 112, 84 104 C 84 98, 90 94, 100 102 C 110 94, 116 98, 116 104 C 116 112, 108 118, 100 124 Z" fill="#E53935"/>
+  <path d="M82 142 L 118 142" stroke="#E0A800" stroke-width="4" stroke-linecap="round"/>
+  <ellipse cx="100" cy="176" rx="60" ry="6" fill="#0C831F" opacity="0.12"/>
+</svg>

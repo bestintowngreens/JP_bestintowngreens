@@ -69,7 +69,6 @@ class Settings(BaseSettings):
     UPSTASH_REDIS_URL: str = ""            # rediss://default:<password>@<endpoint>:<port> — from Upstash console, "Redis Connect" tab (TCP, not the REST URL). Backs the rate limiter across serverless instances; if unset, falls back to in-memory (per-instance only, see rate_limit.py)
     CORS_ORIGINS: List[str] = [
         "http://localhost:5173",
-        "https://jp-bestintowngreens-4m3v.vercel.app",
         "https://jpsbestintowngreens.vercel.app",
     ]
 

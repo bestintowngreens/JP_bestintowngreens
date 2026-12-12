@@ -25,7 +25,9 @@ interface CategoryTileProps {
 export function CategoryTile({ category, onNavigate }: CategoryTileProps) {
   const accent = safeAccent(category.accent_color);
   const [imageFailed, setImageFailed] = useState(false);
-  const showImage = !!category.image_url && !imageFailed;
+  // Uploaded image wins; otherwise use the bundled illustration for this category slug.
+  const imageSrc = category.image_url || `/categories/${category.slug}.svg`;
+  const showImage = !imageFailed;
   const tileStyle: CSSProperties = { backgroundColor: tintOf(accent, 0.14) };
 
   return (
@@ -40,7 +42,7 @@ export function CategoryTile({ category, onNavigate }: CategoryTileProps) {
       >
         {showImage ? (
           <img
-            src={category.image_url!}
+            src={imageSrc}
             alt=""
             loading="lazy"
             onError={() => setImageFailed(true)}

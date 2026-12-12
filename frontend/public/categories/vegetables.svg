@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="Vegetables">
+  <path d="M96 150 C 60 150, 52 110, 74 84 L 118 84 C 140 110, 132 150, 96 150 Z" fill="#F5862B"/>
+  <path d="M88 96 L 100 150 M 98 92 L 104 150 M 108 96 L 110 146" stroke="#D96A14" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <path d="M96 86 C 84 66, 88 48, 100 40 C 112 48, 116 66, 104 86 Z" fill="#0C831F"/>
+  <path d="M100 86 C 80 80, 62 62, 56 44 C 76 44, 94 58, 100 80 Z" fill="#2EA043"/>
+  <path d="M100 86 C 120 80, 138 62, 144 44 C 124 44, 106 58, 100 80 Z" fill="#2EA043"/>
+  <ellipse cx="100" cy="160" rx="62" ry="7" fill="#0C831F" opacity="0.12"/>
+</svg>
