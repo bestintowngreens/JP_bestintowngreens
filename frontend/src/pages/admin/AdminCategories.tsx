@@ -3,7 +3,7 @@ import BrandedLoader from "../../components/BrandedLoader";
 import EmptyState from "../../components/admin/EmptyState";
 import ConfirmModal from "../../components/ConfirmModal";
 import { useToast } from "../../components/admin/Toast";
-import { FolderTree, Pencil, Trash2, Check, X as XIcon, Plus } from "lucide-react";
+import { FolderTree, Pencil, Trash2, Check, X as XIcon, Plus, Upload } from "lucide-react";
 import { adminApi } from "../../lib/adminApi";
 
 interface Category {
@@ -13,6 +13,7 @@ interface Category {
   parent_id: string | null;
   sort_order: number;
   usage_count: number;
+  image_url?: string | null;
 }
 
 export default function AdminCategories() {
@@ -29,6 +30,7 @@ export default function AdminCategories() {
 
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [uploadingId, setUploadingId] = useState<string | null>(null);
 
   const load = () => {
     setLoading(true);
@@ -39,6 +41,21 @@ export default function AdminCategories() {
   };
 
   useEffect(load, []);
+
+  const handleImageUpload = async (id: string, file: File) => {
+    setUploadingId(id);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await adminApi.post<{ image_url: string }>(`/admin/categories/${id}/image`, form);
+      setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, image_url: res.data.image_url } : c)));
+      toast.success("Category image updated");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || "Couldn't upload that image");
+    } finally {
+      setUploadingId(null);
+    }
+  };
 
   const handleCreate = async () => {
     const name = newName.trim();
@@ -134,6 +151,33 @@ export default function AdminCategories() {
         <div className="divide-y divide-border rounded-card border border-border bg-white">
           {categories.map((c) => (
             <div key={c.id} className="flex items-center justify-between gap-3 px-4 py-3">
+              <label
+                title="Upload image"
+                className="relative flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-border bg-[#F4F5F7]"
+              >
+                {c.image_url ? (
+                  <img src={c.image_url} alt="" className="h-full w-full object-contain" />
+                ) : (
+                  <Upload size={16} className="text-muted" aria-hidden="true" />
+                )}
+                <span className="sr-only">Upload image for {c.name}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  disabled={uploadingId === c.id}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleImageUpload(c.id, file);
+                    e.target.value = "";
+                  }}
+                />
+                {uploadingId === c.id && (
+                  <span className="absolute inset-0 flex items-center justify-center bg-white/80 font-body text-[10px] text-muted">
+                    Saving
+                  </span>
+                )}
+              </label>
               {editingId === c.id ? (
                 <input
                   type="text"

@@ -221,6 +221,21 @@ def update_category_as_admin(category_id: str, payload: CategoryUpdate):
     return {"updated": True}
 
 
+@router.post("/categories/{category_id}/image")
+async def upload_category_image(category_id: str, file: UploadFile = File(...)):
+    """Upload a category photo. Same validation and bucket as product photos
+    (JPG/PNG/WEBP, max 5MB, type checked from the file bytes), then save the
+    public URL on the category.
+    """
+    sb = get_supabase()
+    found = sb.table("categories").select("id").eq("id", category_id).limit(1).execute().data
+    if not found:
+        raise HTTPException(status_code=404, detail="Category not found")
+    url = await upload_product_image(file, owner_folder="categories")
+    sb.table("categories").update({"image_url": url}).eq("id", category_id).execute()
+    return {"image_url": url}
+
+
 @router.delete("/categories/{category_id}")
 def delete_category_as_admin(category_id: str, force: bool = False):
     sb = get_supabase()
