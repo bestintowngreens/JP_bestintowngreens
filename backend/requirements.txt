@@ -1,0 +1,17 @@
+fastapi==0.109.0
+uvicorn==0.27.0
+python-dotenv==1.0.0
+httpx==0.25.2
+pydantic==2.5.3
+pydantic-settings==2.1.0
+email-validator==2.2.0
+python-multipart==0.0.6
+supabase==2.3.4
+gotrue<2.5.0
+razorpay==1.4.1
+setuptools==69.0.3
+cryptography
+sentry-sdk==1.45.0
+slowapi
+redis==5.0.1
+requests==2.32.3

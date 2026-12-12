@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+.wrangler/
+
+.pytest_cache/
+
+.dev.vars*
+!.dev.vars.example
+!.env.example

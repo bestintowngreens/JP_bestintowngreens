@@ -1,0 +1,601 @@
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useCart } from "../hooks/useCart";
+import { useCoupon } from "../hooks/useCoupon";
+import { api } from "../lib/api";
+import { supabase } from "../lib/supabaseClient";
+import { shippingFor, subtotalOf } from "../lib/pricing";
+import { BuyNowItem, CartItem } from "../lib/types";
+import { AlertCircle, Loader2, ShieldCheck } from "lucide-react";
+import LocationFields from "../components/LocationFields";
+import PhoneInput, { isPhoneIncomplete } from "../components/PhoneInput";
+
+declare global {
+  interface Window {
+    Razorpay: any;
+  }
+}
+
+interface AddressForm {
+  full_name: string;
+  phone: string;
+  line1: string;
+  line2: string;
+  city: string;
+  state: string;
+  pincode: string;
+  country: string;
+  district: string;
+}
+
+interface SavedAddress extends AddressForm {
+  id: string;
+}
+
+export default function Checkout() {
+  const { items: bagItems, loading: bagLoading, loadError: bagError, refresh: refreshCart } = useCart();
+  const location = useLocation() as { state?: { buyNow?: BuyNowItem } };
+  const navigate = useNavigate();
+
+  // "Buy Now" hands the single product over in router state and leaves the
+  // bag alone; otherwise checkout is the cart. (A page reload drops router
+  // state, which falls back to the cart — the safe direction.)
+  const buyNow = location.state?.buyNow ?? null;
+  const items: CartItem[] = buyNow ? [{ id: "buy-now", ...buyNow }] : bagItems;
+
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [addressesLoading, setAddressesLoading] = useState(true);
+  const [addressLoadFailed, setAddressLoadFailed] = useState(false);
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
+  const [addingNew, setAddingNew] = useState(false);
+
+  const [address, setAddress] = useState<AddressForm>({
+    full_name: "",
+    phone: "",
+    line1: "",
+    line2: "",
+    city: "",
+    state: "",
+    pincode: "",
+    country: "India",
+    district: "",
+  });
+  const [placing, setPlacing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const localNow = new Date();
+  const localToday = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const tomorrow = new Date(Date.now() - new Date().getTimezoneOffset() * 60000 + 86400000).toISOString().slice(0, 10);
+  const allDeliverySlots = ["09:00-12:00", "12:00-15:00", "15:00-18:00", "18:00-21:00"];
+  const availableTodaySlots = allDeliverySlots.filter((slot) => Number(slot.slice(0, 2)) > localNow.getHours());
+  const [deliveryMode, setDeliveryMode] = useState<"express" | "same_day" | "scheduled">(availableTodaySlots.length ? "same_day" : "scheduled");
+  const [deliveryDate, setDeliveryDate] = useState(availableTodaySlots.length ? localToday : tomorrow);
+  const [deliverySlot, setDeliverySlot] = useState(availableTodaySlots[0] || "09:00-12:00");
+
+  const loadAddresses = () => {
+    setAddressesLoading(true);
+    setAddressLoadFailed(false);
+    supabase
+      .from("addresses")
+      .select("*")
+      .order("is_default", { ascending: false })
+      .then(({ data, error: loadErr }) => {
+        if (loadErr) {
+          // Without this the address card rendered completely empty (no
+          // saved addresses AND no form), and Pay then complained about
+          // fields the shopper couldn't see. Fall back to the entry form
+          // and say why.
+          setAddressLoadFailed(true);
+          setAddingNew(true);
+        } else if (data && data.length > 0) {
+          setSavedAddresses(data as SavedAddress[]);
+          const defaultAddr = data.find((a: any) => a.is_default);
+          setSelectedAddressId(defaultAddr?.id || data[0].id);
+          setAddingNew(false);
+        } else {
+          setAddingNew(true);
+        }
+      })
+      .then(
+        () => setAddressesLoading(false),
+        () => {
+          setAddressLoadFailed(true);
+          setAddingNew(true);
+          setAddressesLoading(false);
+        }
+      );
+  };
+
+  useEffect(loadAddresses, []);
+
+  const subtotal = subtotalOf(items);
+  // Bag coupons don't apply to a single Buy Now product.
+  const coupon = useCoupon(subtotal, !buyNow);
+  const discount = coupon.discount;
+  const couponCode = coupon.code;
+  const shippingFee = shippingFor(items);
+
+  const total = Math.max(0, subtotal - discount + shippingFee);
+
+  const loadRazorpayScript = () =>
+    new Promise<boolean>((resolve) => {
+      if (window.Razorpay) return resolve(true);
+      const script = document.createElement("script");
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+
+  const handlePlaceOrder = async () => {
+    setError(null);
+
+    let addressId = selectedAddressId;
+    let prefillName = "";
+    let prefillPhone = "";
+
+    if (addingNew || !addressId) {
+      if (!address.full_name || isPhoneIncomplete(address.phone) || !address.line1 || !address.city || !address.state || !address.pincode || !address.district) {
+        setError("Please fill in all required address fields");
+        return;
+      }
+    }
+
+    setPlacing(true);
+    try {
+      if (addingNew || !addressId) {
+        const { data: userData } = await supabase.auth.getUser();
+        const { data: addressRow, error: addressErr } = await supabase
+          .from("addresses")
+          .insert({ ...address, user_id: userData.user?.id, is_default: savedAddresses.length === 0 })
+          .select()
+          .single();
+        if (addressErr) throw addressErr;
+        addressId = addressRow.id;
+        prefillName = address.full_name;
+        prefillPhone = address.phone;
+        // From here on this IS a saved address. Switching to it now means a
+        // retry (payment window closed, order call failed, …) reuses it
+        // instead of inserting the same address again on every attempt.
+        setSavedAddresses((prev) => [...prev, addressRow as SavedAddress]);
+        setSelectedAddressId(addressRow.id);
+        setAddingNew(false);
+      } else {
+        const chosen = savedAddresses.find((a) => a.id === addressId);
+        prefillName = chosen?.full_name || "";
+        prefillPhone = chosen?.phone || "";
+      }
+
+      const orderRes = await api.post("/orders", {
+        address_id: addressId,
+        // Only ids and quantities are sent. Titles, prices, the discount and
+        // shipping are all recomputed by the backend from real data (it
+        // ignores any figure sent from here), so this no longer sends them.
+        items: items.map((i) => ({
+          product_id: i.product_id,
+          quantity: i.quantity,
+        })),
+        coupon_code: couponCode,
+        delivery_mode: deliveryMode,
+        delivery_date: deliveryDate,
+        delivery_slot: deliverySlot,
+        is_preorder: deliveryMode === "scheduled" && deliveryDate > localToday,
+      });
+
+      const { order_id, razorpay_order_id, amount, currency, razorpay_key_id } = orderRes.data;
+
+      const loaded = await loadRazorpayScript();
+      if (!loaded) {
+        setError("Could not load payment gateway. Check your connection and try again.");
+        setPlacing(false);
+        return;
+      }
+
+      let paymentStarted = false;
+      const rzp = new window.Razorpay({
+        key: razorpay_key_id,
+        amount,
+        currency,
+        name: "JP's Best in Town",
+        description: "Order payment",
+        order_id: razorpay_order_id,
+        prefill: {
+          name: prefillName,
+          contact: prefillPhone,
+        },
+        theme: { color: "#15803D" },
+        handler: async (response: any) => {
+          paymentStarted = true;
+          try {
+            await api.post("/orders/verify-payment", {
+              order_id,
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            });
+            await refreshCart();
+            // The coupon was used up by this order; don't carry it into the
+            // next basket.
+            if (!buyNow) coupon.remove();
+            navigate("/orders", { state: { justPlaced: true } });
+          } catch (err: any) {
+            setError(err?.response?.data?.detail || "We couldn't confirm your payment yet. If money was deducted, your order will appear in My Orders shortly — please check there before paying again.");
+            setPlacing(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setPlacing(false);
+            // Closing the window without paying left this order holding stock
+            // for 15 minutes and counting toward the "3 unpaid orders" cap, so
+            // three quick closes locked the shopper out. Give it back now. If a
+            // payment is actually in flight the server handles it (late-payment
+            // recovery), so this is safe either way.
+            if (!paymentStarted) {
+              api.post(`/orders/${order_id}/cancel`).catch(() => {});
+            }
+          },
+        },
+      });
+      rzp.open();
+    } catch (err: any) {
+      const msg = err?.response?.data?.detail || err?.message || "Something went wrong placing your order";
+      setError(msg);
+      setPlacing(false);
+    }
+  };
+
+  if (!buyNow && bagLoading && bagItems.length === 0) {
+    return (
+      <div className="flex h-[50vh] flex-col items-center justify-center gap-3" role="status">
+        <Loader2 size={28} className="animate-spin text-pink" />
+        <p className="font-body text-sm text-muted">Loading your cart…</p>
+      </div>
+    );
+  }
+
+  if (!buyNow && bagError && bagItems.length === 0) {
+    return (
+      <div className="mx-auto max-w-lg px-4 py-16 text-center" role="alert">
+        <h1 className="mb-2 font-display text-xl font-bold text-ink">Couldn't load your cart</h1>
+        <p className="mb-6 font-body text-sm text-muted">{bagError}</p>
+        <button
+          onClick={() => refreshCart()}
+          className="rounded-full bg-pink px-6 py-2.5 font-body text-sm font-bold text-white"
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  if (items.length === 0) {
+    return (
+      <div className="mx-auto max-w-lg px-4 py-16 text-center">
+        <h1 className="mb-2 font-display text-xl font-bold text-ink">Your cart is empty</h1>
+        <p className="mb-6 font-body text-sm text-muted">Add some items before checking out.</p>
+        <button
+          onClick={() => navigate("/")}
+          className="rounded-full bg-pink px-6 py-2.5 font-body text-sm font-bold text-white"
+        >
+          Continue Shopping
+        </button>
+      </div>
+    );
+  }
+
+  const orderSummary = (
+    <div className="overflow-hidden rounded-card border border-border bg-white">
+      <div className="border-b border-border px-4 py-3">
+        <h2 className="font-display text-sm font-bold text-ink">Order Summary</h2>
+      </div>
+
+      <div className="max-h-72 space-y-3 overflow-y-auto px-4 py-4">
+        {items.map((item) => {
+          const img =
+            item.products.product_images?.find((i) => i.is_primary)?.url ||
+            item.products.product_images?.[0]?.url;
+          return (
+            <div key={item.id} className="flex gap-3">
+              <div className="relative shrink-0">
+                <img
+                  src={img || "https://placehold.co/60x80/F7F6F3/15171C?text=Groceries"}
+                  alt=""
+                  className="h-16 w-12 rounded-md border border-border object-cover"
+                />
+                <span className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-ink font-body text-[9px] font-bold text-white">
+                  {item.quantity}
+                </span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-body text-xs font-semibold text-ink">{item.products.title}</p>
+                {item.products.pack_size && (
+                  <p className="font-body text-[11px] text-muted">{item.products.pack_size}</p>
+                )}
+              </div>
+              <p className="shrink-0 font-body text-xs font-semibold text-ink">
+                ₹{(item.products.sale_price * item.quantity).toFixed(0)}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="space-y-2 border-t border-border px-4 py-4">
+        <div className="flex justify-between font-body text-sm text-muted">
+          <span>Subtotal</span>
+          <span>₹{subtotal.toFixed(0)}</span>
+        </div>
+        {discount > 0 && (
+          <div className="flex justify-between font-body text-sm text-pink">
+            <span>Discount</span>
+            <span>−₹{discount}</span>
+          </div>
+        )}
+        <div className="flex justify-between font-body text-sm text-muted">
+          <span>Shipping</span>
+          {shippingFee > 0 ? (
+            <span className="font-semibold text-ink">₹{shippingFee.toFixed(0)}</span>
+          ) : (
+            <span className="font-semibold text-teal">Free</span>
+          )}
+        </div>
+        <div className="flex justify-between border-t border-border pt-2 font-display text-base font-bold text-ink">
+          <span>Total</span>
+          <span>₹{total.toFixed(0)}</span>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-6">
+      <h1 className="mb-5 font-display text-2xl font-bold text-ink">Checkout</h1>
+
+      {buyNow && (
+        <p className="mb-4 rounded-xl bg-panel p-3 font-body text-xs text-muted">
+          You're buying this item on its own — your cart isn't affected.{" "}
+          <button
+            onClick={() => navigate("/cart")}
+            className="font-semibold text-pink underline"
+          >
+            Go to cart instead
+          </button>
+        </p>
+      )}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
+        <div className="space-y-5">
+          {/* Delivery preference */}
+          <div className="overflow-hidden rounded-2xl border border-border bg-white">
+            <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-ink text-[11px] font-bold text-white">1</span>
+              <h2 className="text-sm font-bold text-ink">When would you like it delivered?</h2>
+            </div>
+            <div className="space-y-3 p-4">
+              <div className="grid gap-2 sm:grid-cols-3">
+                <button type="button" onClick={() => { setDeliveryMode("express"); setDeliveryDate(localToday); setDeliverySlot("within-4-hours"); }}
+                  className={`rounded-xl border p-3 text-left ${deliveryMode === "express" ? "border-emerald-700 bg-green-50" : "border-border"}`}>
+                  <span className="block text-sm font-extrabold text-ink">Express</span>
+                  <span className="mt-1 block text-[11px] text-muted">Target within 4 hours*</span>
+                </button>
+                <button type="button" onClick={() => { setDeliveryMode("same_day"); setDeliveryDate(localToday); setDeliverySlot(availableTodaySlots[0] || "09:00-12:00"); }}
+                  disabled={availableTodaySlots.length === 0}
+                  className={`rounded-xl border p-3 text-left disabled:cursor-not-allowed disabled:opacity-50 ${deliveryMode === "same_day" ? "border-emerald-700 bg-green-50" : "border-border"}`}>
+                  <span className="block text-sm font-extrabold text-ink">Same day</span>
+                  <span className="mt-1 block text-[11px] text-muted">{availableTodaySlots.length ? "Choose an available slot" : "No slots left today"}</span>
+                </button>
+                <button type="button" onClick={() => { setDeliveryMode("scheduled"); setDeliveryDate(tomorrow); setDeliverySlot("09:00-12:00"); }}
+                  className={`rounded-xl border p-3 text-left ${deliveryMode === "scheduled" ? "border-emerald-700 bg-green-50" : "border-border"}`}>
+                  <span className="block text-sm font-extrabold text-ink">Schedule / preorder</span>
+                  <span className="mt-1 block text-[11px] text-muted">Plan ahead</span>
+                </button>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block text-xs font-semibold text-muted">
+                  Delivery date
+                  <input type="date" min={deliveryMode === "scheduled" ? tomorrow : localToday} value={deliveryDate}
+                    disabled={deliveryMode !== "scheduled"}
+                    onChange={(e) => setDeliveryDate(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-border bg-white px-3 py-2.5 text-sm text-ink disabled:bg-panel" />
+                </label>
+                <label className="block text-xs font-semibold text-muted">
+                  Delivery slot
+                  <select value={deliverySlot} onChange={(e) => setDeliverySlot(e.target.value)}
+                    disabled={deliveryMode === "express"}
+                    className="mt-1.5 w-full rounded-xl border border-border bg-white px-3 py-2.5 text-sm text-ink disabled:bg-panel">
+                    {(deliveryMode === "same_day" ? availableTodaySlots : allDeliverySlots).map((slot) =>
+                      <option key={slot} value={slot}>{slot.replace("-", " – ")}</option>)}
+                  </select>
+                </label>
+              </div>
+              <p className="text-[11px] leading-relaxed text-muted">
+                *Express is a delivery request, subject to stock and local delivery capacity. Preorders are scheduled for the date and slot selected.
+              </p>
+            </div>
+          </div>
+
+          {/* Delivery address */}
+          <div className="overflow-hidden rounded-card border border-border bg-white">
+            <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-ink font-body text-[11px] font-bold text-white">
+                2
+              </span>
+              <h2 className="font-display text-sm font-bold text-ink">Delivery Address</h2>
+            </div>
+
+            <div className="p-4">
+              {addressesLoading && (
+                <p className="flex items-center gap-2 font-body text-sm text-muted" role="status">
+                  <Loader2 size={14} className="animate-spin" /> Loading your saved addresses…
+                </p>
+              )}
+
+              {addressLoadFailed && !addressesLoading && (
+                <p className="mb-3 bg-red-50 p-3 font-body text-xs text-red-700" role="alert">
+                  We couldn't load your saved addresses, so enter one below.{" "}
+                  <button onClick={loadAddresses} className="font-semibold underline">
+                    Try again
+                  </button>
+                </p>
+              )}
+
+              {!addressesLoading && savedAddresses.length > 0 && !addingNew && (
+                <div className="space-y-2">
+                  {savedAddresses.map((a) => (
+                    <label
+                      key={a.id}
+                      className={`block cursor-pointer rounded-xl border p-3 transition-colors ${
+                        selectedAddressId === a.id ? "border-pink bg-pink/5" : "border-border bg-white"
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <input
+                          type="radio"
+                          checked={selectedAddressId === a.id}
+                          onChange={() => setSelectedAddressId(a.id)}
+                          className="mt-1 accent-pink"
+                        />
+                        <div className="min-w-0 flex-1 font-body text-sm">
+                          <p className="font-semibold text-ink">{a.full_name} · {a.phone}</p>
+                          <p className="text-muted">
+                            {a.line1}{a.line2 ? `, ${a.line2}` : ""}, {a.city}, {a.state} {a.pincode}
+                          </p>
+                        </div>
+                      </div>
+                    </label>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setAddingNew(true)}
+                    className="font-body text-xs font-semibold text-pink underline"
+                  >
+                    + Use a different address
+                  </button>
+                </div>
+              )}
+
+              {!addressesLoading && addingNew && (
+                <div className="space-y-3">
+                  {savedAddresses.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setAddingNew(false)}
+                      className="font-body text-xs font-semibold text-pink underline"
+                    >
+                      ← Use a saved address instead
+                    </button>
+                  )}
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <input
+                      placeholder="Full name *"
+                      aria-label="Full name"
+                      value={address.full_name}
+                      onChange={(e) => setAddress({ ...address, full_name: e.target.value })}
+                      className="w-full rounded-xl border border-border px-3 py-2.5 font-body text-base outline-none focus:border-ink md:text-sm"
+                    />
+                    <PhoneInput
+                      required
+                      variant="square"
+                      value={address.phone}
+                      onChange={(phone) => setAddress({ ...address, phone })}
+                    />
+                  </div>
+                  <input
+                    placeholder="Address line 1 *"
+                      aria-label="Address line 1"
+                    value={address.line1}
+                    onChange={(e) => setAddress({ ...address, line1: e.target.value })}
+                    className="w-full rounded-xl border border-border px-3 py-2.5 font-body text-base outline-none focus:border-ink md:text-sm"
+                  />
+                  <input
+                    placeholder="Address line 2 (optional)"
+                      aria-label="Address line 2 (optional)"
+                    value={address.line2}
+                    onChange={(e) => setAddress({ ...address, line2: e.target.value })}
+                    className="w-full rounded-xl border border-border px-3 py-2.5 font-body text-base outline-none focus:border-ink md:text-sm"
+                  />
+                  <input
+                    placeholder="City *"
+                      aria-label="City"
+                    value={address.city}
+                    onChange={(e) => setAddress({ ...address, city: e.target.value })}
+                    className="w-full rounded-xl border border-border px-3 py-2.5 font-body text-base outline-none focus:border-ink md:text-sm"
+                  />
+                  <LocationFields
+                    variant="square"
+                    values={{
+                      country: address.country,
+                      state: address.state,
+                      district: address.district,
+                      pincode: address.pincode,
+                    }}
+                    onChange={(patch) => setAddress((a) => ({ ...a, ...patch }))}
+                    onCityAutoFill={(city) => setAddress((a) => (a.city.trim() ? a : { ...a, city }))}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Payment */}
+          <div className="overflow-hidden rounded-card border border-border bg-white">
+            <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-ink font-body text-[11px] font-bold text-white">
+                3
+              </span>
+              <h2 className="font-display text-sm font-bold text-ink">Payment</h2>
+            </div>
+            <div className="flex items-start gap-3 p-4">
+              <ShieldCheck size={18} className="mt-0.5 shrink-0 text-teal" />
+              <div>
+                <p className="font-body text-sm font-semibold text-ink">
+                  UPI, Cards, Netbanking &amp; Paytm — via Razorpay
+                </p>
+                <p className="mt-0.5 font-body text-xs text-muted">
+                  You'll choose your exact payment method in the next step, on Razorpay's secure
+                  checkout window. We never see or store your card or UPI details.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Order review — mobile only, desktop shows it in the sticky side column */}
+          <div className="lg:hidden">{orderSummary}</div>
+
+          {!buyNow && !couponCode && coupon.message && (
+            <p className="rounded-xl bg-panel p-3 font-body text-xs text-muted" role="status">
+              Your coupon was removed: {coupon.message}
+            </p>
+          )}
+
+          {error && (
+            <div className="flex items-start gap-2 bg-red-50 p-3" role="alert">
+              <AlertCircle size={16} className="mt-0.5 shrink-0 text-red-700" />
+              <p className="font-body text-sm text-red-700">{error}</p>
+            </div>
+          )}
+
+          <button
+            onClick={handlePlaceOrder}
+            disabled={placing || items.length === 0}
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-brand-yellow py-3.5 font-body text-sm font-bold text-brand-ink hover:bg-brand-yellow-hover disabled:opacity-50"
+          >
+            {placing ? (
+              <>
+                <Loader2 size={16} className="animate-spin" />
+                Processing...
+              </>
+            ) : (
+              `Pay ₹${total.toFixed(0)}`
+            )}
+          </button>
+        </div>
+
+        {/* Sticky order review — desktop only */}
+        <div className="hidden lg:block">
+          <div className="sticky top-24">{orderSummary}</div>
+        </div>
+      </div>
+    </div>
+  );
+}

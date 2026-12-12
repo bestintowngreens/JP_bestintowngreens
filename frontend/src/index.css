@@ -1,0 +1,23 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html { scroll-behavior: smooth; }
+html, body { overflow-x: hidden; width: 100%; }
+::selection { background-color: #0C831F; color: white; }
+@layer base {
+  body { background-color: #F4F5F7; color: #1C1C1C; }
+}
+:focus-visible { outline: 2px solid #0C831F; outline-offset: 2px; }
+.scrollbar-hide { scrollbar-width: none; -ms-overflow-style: none; }
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+.btn-gradient {
+  background-color: #F8CB46; color: #1C1C1C; border: none; border-radius: 9999px;
+  font-weight: 700; min-height: 44px; transition: background-color .15s ease, transform .15s ease;
+}
+.btn-gradient:hover { background-color: #EDBB2E; }
+.btn-gradient:active { transform: scale(.98); }
+.btn-gradient:disabled { opacity: .5; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+}

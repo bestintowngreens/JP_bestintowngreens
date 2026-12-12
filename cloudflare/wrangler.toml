@@ -1,0 +1,21 @@
+name = "jp-best-in-town-stock-release-cron"
+main = "src/index.js"
+compatibility_date = "2026-08-01"
+
+# Every 5 minutes. Cloudflare Workers Cron Triggers support down to a
+# 1-minute minimum even on the free plan (unlike Vercel Hobby, which is
+# once-a-day only) — 5 minutes is a good balance between promptly
+# releasing abandoned checkouts and staying well under any usage limits.
+# Standard cron syntax, always UTC.
+[triggers]
+# Every 5 minutes for stock release; once a day for the stale-shipment sweep
+# (see src/index.js for what maps each expression to which job).
+crons = ["*/5 * * * *", "0 3 * * *"]
+
+# BACKEND_URL is not a secret — fine as a plain var here.
+[vars]
+BACKEND_URL = "https://YOUR-API-DOMAIN.example"
+
+# STOCK_RELEASE_SECRET is NOT set here — it's a secret, set via:
+#   wrangler secret put STOCK_RELEASE_SECRET
+# (same value you already put in Vercel's env vars for the backend)
