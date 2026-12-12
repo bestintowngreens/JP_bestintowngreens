@@ -9,6 +9,9 @@ import { Store, Eye, EyeOff, Loader2, ShieldCheck, Smartphone, Mail } from "luci
 type Mode = "signin" | "signup" | "forgot";
 type AuthMethod = "password" | "phone";
 
+/** Phone OTP sign-in is switched off until SMS is set up. */
+const PHONE_LOGIN_ENABLED = false;
+
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -166,8 +169,11 @@ export default function Login() {
           // No account for this email — offer the actual fix (switch to
           // signup with the email carried over) instead of just naming
           // the problem and leaving them to retype everything.
+          // New email: switch to signup straight away, keeping the email.
           setError(null);
-          setNoAccountEmail(email);
+          setNoAccountEmail(null);
+          setMode("signup");
+          setSignupMsg("No account found for this email, so let's create one. Add your name and a password below.");
         } else {
           setError(err?.response?.data?.detail || "Sign in failed. Please try again.");
         }
@@ -234,14 +240,18 @@ export default function Login() {
 
       if (data.session) {
         await refreshUser();
+        let pendingFailed = false;
         try {
-          const executed = await executePendingAction();
-          if (!executed) navigate(from, { replace: true });
+          // Still run any action the visitor started before signing up
+          // (e.g. add to cart), then always land on the home screen.
+          await executePendingAction();
         } catch (err: any) {
+          pendingFailed = true;
           const msg = err?.response?.data?.detail || "Could not complete your request";
           setError(`${msg}. Please try again manually.`);
         }
         setLoading(false);
+        if (!pendingFailed) navigate("/", { replace: true });
         return;
       }
 
@@ -572,7 +582,8 @@ export default function Login() {
               {mode === "signup" ? "Already have an account? Sign in" : "New here? Create an account"}
             </button>
 
-            {mode !== "forgot" && (
+            {/* Phone login is hidden for launch. To re-enable, set PHONE_LOGIN_ENABLED to true. */}
+            {PHONE_LOGIN_ENABLED && mode !== "forgot" && (
               <button
                 type="button"
                 onClick={() => {
