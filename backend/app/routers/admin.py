@@ -1295,3 +1295,83 @@ def delete_delivery_area(pincode: str):
     if not res.data:
         raise HTTPException(404, "PIN code not found")
     return {"ok": True}
+
+
+# ---------- Delivery slot capacity ----------
+
+SLOT_CODES = ["within-4-hours", "09:00-12:00", "12:00-15:00", "15:00-18:00", "18:00-21:00"]
+
+
+class SlotCapacityIn(BaseModel):
+    pincodes: list[str]
+    dates: list[str]
+    slot_codes: list[str]
+    capacity: int
+    is_active: bool = True
+    is_recommended: bool = False
+
+
+@router.get("/delivery-slots")
+def list_delivery_slots(
+    pincode: str = Query(...),
+    date_from: str = Query(...),
+    date_to: str = Query(...),
+):
+    try:
+        start = datetime.strptime(date_from, "%Y-%m-%d").date()
+        end = datetime.strptime(date_to, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(400, "Dates must be YYYY-MM-DD")
+    if end < start or (end - start).days > 60:
+        raise HTTPException(400, "Choose a date range of up to 60 days")
+    sb = get_supabase()
+    rows = (
+        sb.table("delivery_slot_capacity")
+        .select("pincode, delivery_date, slot_code, capacity, reserved_orders, is_active, is_recommended")
+        .eq("pincode", pincode.strip())
+        .gte("delivery_date", start.isoformat())
+        .lte("delivery_date", end.isoformat())
+        .order("delivery_date")
+        .order("slot_code")
+        .execute()
+        .data
+    )
+    return {"items": rows}
+
+
+@router.put("/delivery-slots")
+def save_delivery_slots(payload: SlotCapacityIn):
+    if not payload.pincodes or not payload.dates or not payload.slot_codes:
+        raise HTTPException(400, "Choose at least one PIN, date and slot")
+    if payload.capacity < 0 or payload.capacity > 1000:
+        raise HTTPException(400, "Capacity must be between 0 and 1000")
+    bad_slots = [s for s in payload.slot_codes if s not in SLOT_CODES]
+    if bad_slots:
+        raise HTTPException(400, f"Unknown slot: {', '.join(bad_slots)}")
+    for d in payload.dates:
+        try:
+            datetime.strptime(d, "%Y-%m-%d")
+        except ValueError:
+            raise HTTPException(400, f"Bad date: {d}")
+    if len(payload.pincodes) * len(payload.dates) * len(payload.slot_codes) > 2000:
+        raise HTTPException(400, "Too many slots in one save. Do it in smaller batches.")
+
+    rows = [
+        {
+            "pincode": pin.strip(),
+            "delivery_date": d,
+            "slot_code": s,
+            "capacity": payload.capacity,
+            "is_active": payload.is_active,
+            "is_recommended": payload.is_recommended,
+        }
+        for pin in payload.pincodes
+        for d in payload.dates
+        for s in payload.slot_codes
+    ]
+    sb = get_supabase()
+    try:
+        sb.table("delivery_slot_capacity").upsert(rows, on_conflict="pincode,delivery_date,slot_code").execute()
+    except Exception:
+        raise HTTPException(400, "Could not save. Capacity can't be lower than orders already booked in a slot.")
+    return {"saved": len(rows)}

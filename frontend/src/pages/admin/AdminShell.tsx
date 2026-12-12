@@ -15,6 +15,7 @@ import {
   ClipboardCheck,
   FolderTree,
   MapPin,
+  Clock,
 } from "lucide-react";
 import { supabase } from "../../lib/supabaseClient";
 import { useAuth } from "../../context/AuthContext";
@@ -40,6 +41,7 @@ const NAV_GROUPS: { label: string; items: { label: string; href: string; icon: t
       { label: "Product Requests", href: "/admin/products/requests", icon: ClipboardCheck },
       { label: "Categories", href: "/admin/categories", icon: FolderTree },
       { label: "Delivery Areas", href: "/admin/delivery-areas", icon: MapPin },
+      { label: "Delivery Slots", href: "/admin/delivery-slots", icon: Clock },
     ],
   },
   {
