@@ -29,7 +29,11 @@ export default function ProfileCompletionModal() {
   const [saving, setSaving] = useState(false);
   const [skipping, setSkipping] = useState(false);
 
-  const fields = (isLoggedIn && user?.requestedProfileFields) || [];
+  const requested = (isLoggedIn && user?.requestedProfileFields) || [];
+  const requiredMissing = (isLoggedIn && user?.missingRequiredFields) || [];
+  // Date of birth is intentionally not collected in this prompt.
+  const fields: ProfileFieldKey[] = Array.from(new Set<ProfileFieldKey>([...requiredMissing, ...requested]))
+    .filter((f) => f !== "date_of_birth");
   const open = fields.length > 0;
 
   // Reset the form each time a fresh request appears, so leftover typed
@@ -48,6 +52,8 @@ export default function ProfileCompletionModal() {
   };
 
   const handleSkip = async () => {
+    // Name and phone are required for ordering, so they cannot be skipped.
+    if (requiredMissing.length > 0) return;
     setSkipping(true);
     try {
       await clearRequest();
@@ -78,6 +84,13 @@ export default function ProfileCompletionModal() {
   const orderedFields = PROFILE_FIELD_ORDER.filter((f) => fields.includes(f));
 
   const handleSave = async () => {
+    const stillMissing = requiredMissing.filter((f) =>
+      f === "full_name" ? !values.full_name.trim() : f === "phone" ? isPhoneIncomplete(values.phone) : false,
+    );
+    if (stillMissing.length > 0) {
+      showToast("Please enter your name and a valid 10-digit phone number to continue.", "error");
+      return;
+    }
     setSaving(true);
     try {
       const update: Record<string, unknown> = { requested_profile_fields: [] };
@@ -122,7 +135,7 @@ export default function ProfileCompletionModal() {
           <button
             aria-label="Skip"
             onClick={handleSkip}
-            disabled={saving || skipping}
+            disabled={saving || skipping || requiredMissing.length > 0}
             className="shrink-0 rounded-full p-1 text-muted hover:bg-panel hover:text-ink disabled:opacity-60"
           >
             <X size={16} />
@@ -174,7 +187,7 @@ export default function ProfileCompletionModal() {
         <div className="mt-5 flex gap-3">
           <button
             onClick={handleSkip}
-            disabled={saving || skipping}
+            disabled={saving || skipping || requiredMissing.length > 0}
             className="flex-1 rounded-full border border-border py-2.5 font-body text-sm font-semibold text-gray-600 hover:bg-panel disabled:opacity-60"
           >
             Skip

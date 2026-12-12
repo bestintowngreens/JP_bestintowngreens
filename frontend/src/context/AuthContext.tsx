@@ -14,6 +14,10 @@ interface AuthUser {
    *  supabase/019_customer_profile_field_requests.sql. Non-empty is what
    *  ProfileCompletionModal watches to decide whether to pop up. */
   requestedProfileFields: ProfileFieldKey[];
+  /** Name/phone a customer still has to enter before using the account.
+   *  Computed from the profile itself, so new email-only signups are asked
+   *  directly without waiting for an admin request. */
+  missingRequiredFields: ProfileFieldKey[];
 }
 
 interface AuthContextType {
@@ -51,7 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // maybeSingle — see Account.tsx for why
       const { data: profile } = await supabase
         .from("profiles")
-        .select("role,full_name,requested_profile_fields")
+        .select("role,full_name,phone,requested_profile_fields")
         .eq("id", data.user.id)
         .maybeSingle();
 
@@ -75,6 +79,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         role: profile?.role || "customer",
         sellerStatus: sellerRow?.status || null,
         requestedProfileFields: (profile?.requested_profile_fields || []) as ProfileFieldKey[],
+        missingRequiredFields: (profile?.role === "customer" || !profile?.role
+          ? [
+              ...(profile?.full_name?.trim() ? [] : ["full_name"]),
+              ...(profile?.phone?.trim() ? [] : ["phone"]),
+            ]
+          : []) as ProfileFieldKey[],
       });
     } catch {
       setUser(null);
