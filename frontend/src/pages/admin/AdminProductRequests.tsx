@@ -53,8 +53,6 @@ const FIELD_LABELS: Record<string, string> = {
   country_of_origin: "Country of origin",
   weight_kg: "Weight (kg)",
   return_policy: "Return policy",
-  is_flash_deal: "Flash deal",
-  flash_deal_ends_at: "Flash deal ends",
   cod_available: "COD available",
   is_returnable: "Returnable",
   shipping_charge: "Shipping charge",

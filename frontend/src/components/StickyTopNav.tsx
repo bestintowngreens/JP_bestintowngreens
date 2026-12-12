@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, NavLink, useMatch, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, NavLink, useLocation as useRouteLocation, useMatch, useNavigate, useSearchParams } from "react-router-dom";
 import { useCart } from "../hooks/useCart";
 import { useAuth } from "../context/AuthContext";
 import { useLocation } from "../context/LocationContext";
-import { useCountdown } from "../hooks/useCountdown";
-import { api, searchProducts } from "../lib/api";
+import { searchProducts } from "../lib/api";
 import MegaMenu from "./MegaMenu";
 import LocationModal from "./LocationModal";
 import { Search, MapPin, Shield, Store, Heart, Zap, ChevronDown, CalendarDays } from "lucide-react";
@@ -33,52 +32,39 @@ export default function StickyTopNav() {
 
   const cartTotal = items.reduce((sum, i) => sum + i.products.sale_price * i.quantity, 0);
 
-  // BUGFIX: the Flash Deals bar (both the mobile strip and the desktop
-  // ribbon further down) used to render unconditionally on every page,
-  // regardless of whether any flash deal actually existed — and the
-  // desktop version had a HARDCODED countdown ("02h : 45m : 18s") that
-  // never actually counted down at all, on every single page load. Both
-  // are real problems: showing false urgency/scarcity to every visitor
-  // whether or not it's true erodes trust the first time someone notices
-  // the clock never moves or clicks through to an empty deals page.
-  // Fetched once here from a small dedicated endpoint (GET
-  // /products/flash-deals) rather than the old approach of pulling 500
-  // full product rows into a global context on every app load (storefront
-  // AND admin) just to answer this one yes/no question.
-  interface FlashDeal { id: string; slug: string; mrp: number; sale_price: number; flash_deal_ends_at: string }
-  const [activeFlashDeals, setActiveFlashDeals] = useState<FlashDeal[]>([]);
-  useEffect(() => {
-    api
-      .get<FlashDeal[]>("/products/flash-deals")
-      .then((res) => setActiveFlashDeals(res.data || []))
-      .catch(() => setActiveFlashDeals([]));
-  }, []);
-  const hasActiveFlashDeals = activeFlashDeals.length > 0;
-  // The soonest-expiring active deal is what the bar counts down to —
-  // matches how Amazon's "Today's Deals" bar behaves: it's counting down
-  // to when the CURRENT batch of deals closes, not an arbitrary time.
-  const soonestDealEndsAt = hasActiveFlashDeals
-    ? activeFlashDeals.reduce(
-        (earliest, p) => (new Date(p.flash_deal_ends_at!) < new Date(earliest) ? p.flash_deal_ends_at! : earliest),
-        activeFlashDeals[0].flash_deal_ends_at!
-      )
-    : undefined;
-  const dealCountdown = useCountdown(soonestDealEndsAt);
-  const pad = (n: number) => n.toString().padStart(2, "0");
-  // Same fix, same reasoning: "Up to 60% Off" was a hardcoded claim
-  // independent of what the actual active deals offer. Computing the
-  // real max keeps the bar honest instead of just moving the fake-number
-  // problem from the countdown to the discount text.
-  const maxDealDiscountPct = hasActiveFlashDeals
-    ? Math.max(
-        ...activeFlashDeals.map((p) => Math.round(((p.mrp - p.sale_price) / p.mrp) * 100))
-      )
-    : 0;
-
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuTop, setMenuTop] = useState(0);
+  const headerRef = useRef<HTMLElement>(null);
+  const mobileMenuTriggerRef = useRef<HTMLButtonElement>(null);
+  const desktopMenuTriggerRef = useRef<HTMLButtonElement>(null);
+  const menuOpenRef = useRef(false);
+  menuOpenRef.current = menuOpen;
+  const { pathname: routePath } = useRouteLocation();
+
+  // Any navigation closes the categories menu.
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [routePath]);
+
+  const openMenu = () => {
+    // The menu is a sibling of the header (so its fixed sheet is not trapped by
+    // the header's transform); desktop anchors it to the header's bottom edge.
+    setMenuTop(headerRef.current?.getBoundingClientRect().bottom ?? 0);
+    setMenuOpen(true);
+  };
+  const closeMenu = (restoreFocus = false) => {
+    setMenuOpen(false);
+    if (restoreFocus) {
+      const trigger = [mobileMenuTriggerRef.current, desktopMenuTriggerRef.current].find(
+        (el) => el && el.offsetParent !== null
+      );
+      trigger?.focus();
+    }
+  };
+  const toggleMenu = () => (menuOpen ? closeMenu() : openMenu());
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
   const lastScrollY = useRef(0);
@@ -99,7 +85,7 @@ export default function StickyTopNav() {
   useEffect(() => {
     const handleScroll = () => {
       const currentY = window.scrollY;
-      if (currentY > lastScrollY.current && currentY > 80) {
+      if (!menuOpenRef.current && currentY > lastScrollY.current && currentY > 80) {
         setHidden(true);
       } else {
         setHidden(false);
@@ -196,6 +182,7 @@ export default function StickyTopNav() {
   return (
     <>
       <header
+        ref={headerRef}
         className={`sticky top-0 z-40 bg-brand-yellow transition-transform duration-300 ${
           hidden ? "-translate-y-full" : "translate-y-0"
         }`}
@@ -223,6 +210,18 @@ export default function StickyTopNav() {
                 Seller
               </Link>
             )}
+
+            <button
+              ref={mobileMenuTriggerRef}
+              type="button"
+              onClick={toggleMenu}
+              aria-expanded={menuOpen}
+              aria-controls="all-categories-menu"
+              aria-label="All categories"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-brand-ink hover:bg-black/5 md:hidden"
+            >
+              <MenuIcon />
+            </button>
 
             <Link to={accountHref} aria-label="Account" className="flex h-10 w-10 items-center justify-center rounded-full text-brand-ink hover:bg-black/5">
               <AccountIcon />
@@ -278,19 +277,6 @@ export default function StickyTopNav() {
             {searchResultsDropdown}
           </form>
 
-          {/* Flash deals ribbon: only rendered when a flash deal is genuinely active. */}
-          {hasActiveFlashDeals && (
-            <Link
-              to="/collection/flash-deals"
-              className="mt-2.5 flex items-center justify-between rounded-lg bg-brand-green px-3 py-2 font-body text-white"
-            >
-              <span className="flex items-center gap-1.5 text-xs font-bold">
-                <Zap size={13} aria-hidden="true" />
-                Flash deals up to {maxDealDiscountPct}% off
-              </span>
-              <span className="text-xs font-bold">Shop now →</span>
-            </Link>
-          )}
         </div>
 
         {/* ========== DESKTOP LAYOUT ========== */}
@@ -395,7 +381,10 @@ export default function StickyTopNav() {
             <div className="mx-auto flex max-w-7xl items-center gap-6 px-6 py-2.5">
               <button
                 type="button"
-                onClick={() => setMenuOpen((o) => !o)}
+                ref={desktopMenuTriggerRef}
+                onClick={toggleMenu}
+                aria-expanded={menuOpen}
+                aria-controls="all-categories-menu"
                 className="flex shrink-0 items-center gap-1.5 border-r border-brand-line pr-6 font-body text-sm font-semibold text-brand-ink"
               >
                 <MenuIcon />
@@ -417,44 +406,14 @@ export default function StickyTopNav() {
                   </NavLink>
                 ))}
               </div>
-
-              <Link
-                to="/collection/flash-deals"
-                className="flex shrink-0 items-center gap-1.5 font-body text-sm font-semibold text-brand-green"
-              >
-                <Zap size={14} aria-hidden="true" />
-                Flash deals
-              </Link>
             </div>
           </div>
 
-          {/* flash deals ribbon: only when a real flash deal is active; countdown is live. */}
-          {hasActiveFlashDeals && (
-            <Link
-              to="/collection/flash-deals"
-              className="flex items-center bg-brand-green px-6 py-2.5 text-white"
-            >
-              <div className="mx-auto flex w-full max-w-7xl items-center gap-4">
-                <span className="flex items-center gap-2 font-body text-[13px] font-bold">
-                  <Zap size={14} aria-hidden="true" />
-                  Flash deals, limited time
-                </span>
-                <span className="rounded bg-white/15 px-2 py-0.5 font-mono text-xs font-semibold">
-                  {pad(dealCountdown.hours)}h : {pad(dealCountdown.minutes)}m : {pad(dealCountdown.seconds)}s
-                </span>
-                <span className="ml-auto font-body text-sm font-bold">
-                  Up to {maxDealDiscountPct}% off
-                </span>
-                <span className="rounded-full bg-brand-yellow px-4 py-1.5 font-body text-xs font-bold text-brand-ink">
-                  Shop now →
-                </span>
-              </div>
-            </Link>
-          )}
         </div>
 
-        {menuOpen && <MegaMenu onClose={() => setMenuOpen(false)} />}
       </header>
+
+      {menuOpen && <MegaMenu top={menuTop} onClose={() => closeMenu(true)} />}
 
       {/* Delivery promise: scrolls with the page (not sticky) so it never crowds the header. */}
       <div className="border-b border-brand-line bg-white">

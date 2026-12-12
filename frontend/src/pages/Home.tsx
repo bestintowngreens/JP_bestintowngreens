@@ -1,57 +1,45 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
-import { Category, Product } from "../lib/types";
+import { HomeResponse } from "../lib/types";
 import SEO from "../components/SEO";
-import CategoryTileGrid from "../components/CategoryTileGrid";
-import ProductCard from "../components/ProductCard";
+import CategoryTileGrid, { CategoryTileGridSkeleton } from "../components/CategoryTileGrid";
+import ProductRail from "../components/ProductRail";
 import ProductCardSkeleton from "../components/ProductCardSkeleton";
 import { SITE_URL } from "../lib/siteUrl";
 
-const SECTION_TITLES: Record<string, string> = {
-  vegetables: "Fresh vegetables",
-  fruits: "Fresh fruits",
-  groceries: "Daily groceries",
-  snacks: "Snacks & treats",
-  "moms-best": "Mom's Best",
-};
+type Status = "loading" | "ready" | "error";
 
 export default function Home() {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [productsByCategory, setProductsByCategory] = useState<Record<string, Product[]>>({});
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<HomeResponse | null>(null);
+  const [status, setStatus] = useState<Status>("loading");
 
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      setLoading(true);
-      try {
-        const response = await api.get<Category[]>("/categories");
-        const nextCategories = response.data || [];
-        if (active) setCategories(nextCategories);
-        const entries = await Promise.all(nextCategories.map(async (category) => {
-          try {
-            const result = await api.get("/products", {
-              params: { category_slug: category.slug, page_size: 10, sort: "newest", in_stock_only: true },
-            });
-            return [category.slug, result.data?.items || []] as const;
-          } catch {
-            return [category.slug, []] as const;
-          }
-        }));
-        if (active) setProductsByCategory(Object.fromEntries(entries));
-      } catch {
-        if (active) setCategories([]);
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    load();
-    return () => { active = false; };
+  const load = useCallback(() => {
+    setStatus("loading");
+    api
+      .get<HomeResponse>("/home")
+      .then((res) => {
+        setData({
+          categories: res.data?.categories ?? [],
+          bestsellers: res.data?.bestsellers ?? [],
+          rails: res.data?.rails ?? [],
+        });
+        setStatus("ready");
+      })
+      .catch(() => setStatus("error"));
   }, []);
 
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const categories = data?.categories ?? [];
+  const bestsellers = data?.bestsellers ?? [];
+  // Rails with no products are hidden rather than shown as empty headings.
+  const rails = (data?.rails ?? []).filter((rail) => rail.products.length > 0);
+  const taglineFor = (slug: string) => categories.find((c) => c.slug === slug)?.tagline;
+
   return (
-    <main className="pb-6 pt-1">
+    <main className="mx-auto max-w-6xl pb-8 pt-3">
       <SEO
         title="JP's Best in Town | Every Mom's Choice"
         description="Fresh vegetables, fruits, groceries, snacks and homemade favourites from JP's Best in Town."
@@ -59,36 +47,62 @@ export default function Home() {
         url={`${SITE_URL}/`}
       />
 
-      <CategoryTileGrid variant="rail" />
+      <section aria-labelledby="shop-by-category-heading" className="px-4 md:px-6">
+        <h2 id="shop-by-category-heading" className="mb-3 font-body text-base font-bold text-brand-ink sm:text-lg">
+          Shop by category
+        </h2>
+        {status === "loading" && <CategoryTileGridSkeleton />}
+        {status === "ready" && categories.length > 0 && <CategoryTileGrid categories={categories} />}
+      </section>
 
-      <div className="mx-auto max-w-6xl">
-        {categories.map((category) => {
-          const products = productsByCategory[category.slug] || [];
-          if (!loading && products.length === 0) return null;
-          const title = SECTION_TITLES[category.slug] || category.name;
-          return (
-            <section key={category.id} className="py-3" aria-label={title}>
-              <div className="mb-3 flex items-center justify-between px-4">
-                <h2 className="font-body text-base font-bold text-brand-ink sm:text-lg">{title}</h2>
-                <Link to={`/category/${category.slug}`} className="font-body text-sm font-semibold text-brand-green hover:underline">
-                  See all
-                </Link>
+      {status === "error" && (
+        <div role="alert" className="mx-4 my-8 rounded-xl border border-brand-line bg-white p-6 text-center md:mx-auto md:max-w-md">
+          <p className="font-body text-sm font-semibold text-brand-ink">We couldn&apos;t load the shop right now.</p>
+          <button
+            type="button"
+            onClick={load}
+            className="mt-3 rounded-lg bg-brand-green px-4 py-2 font-body text-sm font-bold text-white"
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
+      {status === "loading" && (
+        <>
+          {[0, 1].map((row) => (
+            <div key={row} className="px-4 py-3 md:px-6" aria-hidden="true">
+              <div className="mb-3 h-5 w-40 animate-pulse rounded bg-brand-page" />
+              <div className="flex gap-3 overflow-hidden">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <ProductCardSkeleton key={i} />
+                ))}
               </div>
-              <div className="flex gap-3 overflow-x-auto px-4 pb-2 scrollbar-hide">
-                {loading
-                  ? Array.from({ length: 4 }).map((_, i) => <ProductCardSkeleton key={i} />)
-                  : products.map((product) => <ProductCard key={product.id} product={product} />)}
-              </div>
-            </section>
-          );
-        })}
-        {!loading && categories.length === 0 && (
-          <div className="mx-4 my-8 rounded-xl border border-dashed border-brand-line bg-white p-8 text-center">
-            <h2 className="font-bold text-brand-ink">We're getting the shelves ready.</h2>
-            <p className="mt-2 text-sm text-muted">Our local product selection will appear here soon.</p>
-          </div>
-        )}
-      </div>
+            </div>
+          ))}
+        </>
+      )}
+
+      {status === "ready" && (
+        <>
+          {bestsellers.length > 0 && <ProductRail title="Bestsellers" products={bestsellers} />}
+          {rails.map((rail) => (
+            <ProductRail
+              key={rail.category.slug}
+              title={rail.category.name}
+              tagline={taglineFor(rail.category.slug)}
+              seeAllHref={`/category/${rail.category.slug}`}
+              products={rail.products}
+            />
+          ))}
+          {bestsellers.length === 0 && rails.length === 0 && (
+            <div className="mx-4 my-8 rounded-xl border border-dashed border-brand-line bg-white p-8 text-center">
+              <h2 className="font-bold text-brand-ink">We&apos;re getting the shelves ready.</h2>
+              <p className="mt-2 text-sm text-muted">Our local product selection will appear here soon.</p>
+            </div>
+          )}
+        </>
+      )}
     </main>
   );
 }

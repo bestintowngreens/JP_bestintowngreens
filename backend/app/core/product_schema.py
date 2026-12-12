@@ -61,9 +61,6 @@ DEFAULT_SHIPPING_CHARGE = Decimal("0")  # mirrors the products.shipping_charge c
 NO_RETURNS_POLICY_TEXT = "Contact support for food quality or incorrect-item concerns"  # stored for non-returnable products
 PLATFORM_SELLER_NAME = "JP's Best in Town"  # mirrors the products.seller_name column default (admin-owned products)
 
-# Naive datetimes (no UTC offset) in flash_deal_ends_at are read as this zone.
-NAIVE_DATETIME_UTC_OFFSET_MINUTES = 5 * 60 + 30  # India Standard Time
-
 # ---------------------------------------------------------------------------
 # CSV column specification (the ONE official template)
 # ---------------------------------------------------------------------------
@@ -120,12 +117,6 @@ COLUMNS: tuple[ColumnSpec, ...] = (
                f"Public http(s) image URLs separated by |. The first is the primary image (max "
                f"{MAX_IMAGES_PER_PRODUCT}). Local file paths are rejected.",
                "https://example.com/img1.jpg|https://example.com/img2.jpg", aliases=("image_url",)),
-    ColumnSpec("is_flash_deal", "boolean", False, "Show in flash deals. ADMIN ONLY — sellers must leave blank/false.",
-               "false", default="false", allowed="true, false, yes, no, 1, 0 (any case)", admin_only=True),
-    ColumnSpec("flash_deal_ends_at", "datetime", False,
-               "ISO 8601 end time of the flash deal (e.g. 2026-12-31T23:59:00+05:30). A value with no UTC offset "
-               "is read as India Standard Time. Ignored unless is_flash_deal is true. ADMIN ONLY.",
-               "", admin_only=True),
 )
 
 CSV_HEADERS: tuple[str, ...] = tuple(c.name for c in COLUMNS)
@@ -133,7 +124,7 @@ COLUMN_BY_NAME: dict[str, ColumnSpec] = {c.name: c for c in COLUMNS}
 REQUIRED_CSV_HEADERS: tuple[str, ...] = tuple(c.name for c in COLUMNS if c.required)
 
 # Extra JSON-only keys the canonical mapping understands (never CSV columns).
-JSON_ONLY_FIELDS = ("category_id", "collection_ids")
+JSON_ONLY_FIELDS = ("category_id",)
 # Ownership keys: never accepted from any client. Stripped from JSON, rejected in CSV headers.
 OWNERSHIP_FIELDS = ("seller_id", "seller_name")
 
@@ -167,11 +158,6 @@ class CanonicalProduct:
     # stock + images
     stock_total: int | None = None
     image_urls: list[str] = field(default_factory=list)
-    # flash deal (ADMIN ONLY)
-    is_flash_deal: bool = False
-    flash_deal_ends_at: str | None = None  # UTC ISO 8601
-    # admin-only placement on homepage rails
-    collection_ids: list[str] = field(default_factory=list)
 
     def comparable(self) -> dict[str, Any]:
         """Stable, JSON-friendly view used by tests and by the change-request record."""
@@ -194,9 +180,6 @@ class CanonicalProduct:
             "return_policy": self.return_policy,
             "stock_total": self.stock_total,
             "image_urls": list(self.image_urls),
-            "is_flash_deal": self.is_flash_deal,
-            "flash_deal_ends_at": self.flash_deal_ends_at,
-            "collection_ids": list(self.collection_ids),
         }
 
 

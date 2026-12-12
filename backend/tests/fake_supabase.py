@@ -5,9 +5,8 @@ ON DELETE CASCADE the schema declares) and update."""
 import uuid
 from types import SimpleNamespace
 
-UNIQUE = {"products": ["slug"], "collections": ["slug"]}
+UNIQUE = {"products": ["slug"]}
 CASCADE = {"products": [("product_images", "product_id"),
-                        ("collection_products", "product_id"),
                         ("product_change_requests", "product_id")]}
 
 

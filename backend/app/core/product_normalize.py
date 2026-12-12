@@ -11,9 +11,9 @@ representation:
   ``category``, ``returnable`` → ``is_returnable`` …), strips ownership keys
   no client may set, and detects conflicting duplicates.
 * ``normalize`` parses each value with the ONE parser for its type (booleans,
-  money, integers, datetimes, lists, images, text) and applies the
+  money, integers, lists, images, text) and applies the
   canonical defaults and cross-field normalizations (return-policy handling,
-  flash-deal handling, slug generation).
+  slug generation).
 
 Parsing problems ("abc" is not a number) are reported here; business rules
 (price ranges, weights, …) live in ``product_validation``.
@@ -24,14 +24,12 @@ import math
 import re
 import unicodedata
 import uuid
-from datetime import datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Iterable, Mapping
 
 from app.core.product_schema import (
     COLUMNS,
     JSON_ONLY_FIELDS,
-    NAIVE_DATETIME_UTC_OFFSET_MINUTES,
     NO_RETURNS_POLICY_TEXT,
     OWNERSHIP_FIELDS,
     CanonicalProduct,
@@ -191,27 +189,6 @@ def parse_bool(value: Any, field: str) -> tuple[bool | None, FieldError | None]:
     return None, FieldError(field, f"{field} {BOOLEAN_HELP}", value)
 
 
-def parse_datetime(value: Any, field: str) -> tuple[str | None, FieldError | None]:
-    """-> UTC ISO-8601 string. Values without an offset are read as India Standard Time."""
-    if is_blank(value):
-        return None, None
-    try:
-        if isinstance(value, datetime):
-            dt = value
-        elif isinstance(value, str):
-            text = value.strip()
-            if text.endswith(("Z", "z")):
-                text = text[:-1] + "+00:00"
-            dt = datetime.fromisoformat(text)
-        else:
-            raise ValueError
-    except ValueError:
-        return None, FieldError(field, f"{field} must be an ISO 8601 date-time like 2026-12-31T23:59:00+05:30", value)
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone(timedelta(minutes=NAIVE_DATETIME_UTC_OFFSET_MINUTES)))
-    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), None
-
-
 def _as_text(value: Any, field: str) -> tuple[str | None, FieldError | None]:
     if is_blank(value):
         return None, None
@@ -259,23 +236,6 @@ def parse_list(value: Any, field: str, sep: str) -> tuple[list[str], FieldError 
             return [], FieldError(field, f"{field} must contain only text values", value)
         out.append(part)
     return out, None
-
-
-def parse_uuid_list(value: Any, field: str) -> tuple[list[str], list[FieldError]]:
-    items, err = parse_list(value, field, ",")
-    if err:
-        return [], [err]
-    ids: list[str] = []
-    errors: list[FieldError] = []
-    for item in items:
-        try:
-            normalized = str(uuid.UUID(item))
-        except ValueError:
-            errors.append(FieldError(field, f"{field}: '{item}' is not a valid id", item))
-            continue
-        if normalized not in ids:
-            ids.append(normalized)
-    return ids, errors
 
 
 def dedupe_keep_order(items: Iterable[str]) -> list[str]:
@@ -336,13 +296,6 @@ def normalize(mapped: Mapping[str, Any], refs: Any | None = None) -> tuple[Canon
     policy = take(parse_multiline, "return_policy")
     p.return_policy = policy if p.is_returnable else NO_RETURNS_POLICY_TEXT
 
-    # flash deal
-    flash = take(parse_bool, "is_flash_deal")
-    p.is_flash_deal = bool(flash)
-    ends_at = take(parse_datetime, "flash_deal_ends_at")
-    # ignored unless it's a flash deal — exactly what the admin form already does
-    p.flash_deal_ends_at = ends_at if p.is_flash_deal else None
-
     # images
     urls, err = parse_list(mapped.get("image_urls"), "image_urls", "|")
     if err:
@@ -373,10 +326,5 @@ def normalize(mapped: Mapping[str, Any], refs: Any | None = None) -> tuple[Canon
             else:
                 category_id = row["id"]
     p.category_id = category_id
-
-    # admin-only placement
-    collection_ids, cerrs = parse_uuid_list(mapped.get("collection_ids"), "collection_ids")
-    errors.extend(cerrs)
-    p.collection_ids = collection_ids
 
     return p, errors

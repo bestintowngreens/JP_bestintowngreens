@@ -86,9 +86,8 @@ export default function App() {
   // same spot and DID do real work on every mount (fetching 500 full product
   // rows) regardless of route, including for admin — that's exactly the
   // trap this comment used to warn about, so it's been removed entirely
-  // rather than left "unused." The flash-deals ribbon now fetches its own
-  // small bounded list directly (see StickyTopNav), and ProductDetail
-  // fetches by slug directly — neither needs a global product cache.
+  // rather than left "unused." ProductDetail fetches by slug directly, so
+  // nothing needs a global product cache.
   const isAdminRoute = location.pathname.startsWith("/admin");
   const isSellerRoute = location.pathname.startsWith("/seller");
 
@@ -184,7 +183,6 @@ function StorefrontShell() {
         <Route path="/" element={<Home />} />
         <Route path="/shop" element={<Shop />} />
         <Route path="/category/:slug" element={<Category />} />
-        <Route path="/collection/:slug" element={<Category />} />
         <Route path="/product/:slug" element={<ProductDetail />} />
         <Route path="/search" element={<Search />} />
         <Route path="/cart" element={<Cart />} />

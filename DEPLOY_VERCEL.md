@@ -28,7 +28,7 @@ Two Vercel projects, both built from the same repository.
 - Vercel Hobby cron is not used: it runs only once a day.
 
 ## 5. Placeholders to replace
-Search the repo for `YOUR-DOMAIN.example` and `YOUR-API-DOMAIN.example` and replace them with the real domains before the first deploy.
+Search the repo for `jpsbestintowngreens.vercel.app` and `jp-bestintowngreens.vercel.app` and replace them with the real domains before the first deploy.
 
 ## 6. Go-live checks
 - [ ] Serviceable and unserviceable PIN codes behave correctly.

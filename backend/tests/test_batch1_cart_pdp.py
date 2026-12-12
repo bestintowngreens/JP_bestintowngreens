@@ -144,15 +144,6 @@ class TestPublicProductPage:
         slugs = {p["slug"] for p in (r.json()["items"] if isinstance(r.json(), dict) and "items" in r.json() else r.json())}
         assert slugs == {"tomatoes-500g", "onions-1kg", "milk-1l"}
 
-    def test_collections_do_not_leak_hidden_products(self, client, shop):
-        shop.seed("collections", {"id": "col1", "slug": "new", "is_active": True})
-        shop.seed("collection_products",
-                  {"collection_id": "col1", "sort_order": 1, "products": product("p1", "tomatoes-500g")},
-                  {"collection_id": "col1", "sort_order": 2, "products": product("p-off", "hidden", is_active=False)},
-                  {"collection_id": "col1", "sort_order": 3, "products": product("p-pend", "pending", approval_status="pending")})
-        r = client.get("/api/collections/new/products")
-        assert r.status_code == 200 and [p["slug"] for p in r.json()] == ["tomatoes-500g"]
-
 
 class TestCheckoutDoesNotBypassVisibilityOrReservation:
     def _order(self, client, product_id, qty_=1):

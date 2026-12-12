@@ -1,5 +1,5 @@
 """The canonical product-creation service — the ONLY code that inserts rows
-into ``products``, ``product_images`` and ``collection_products`` for a *new* product.
+into ``products`` and ``product_images`` for a *new* product.
 
     create_product(canonical_product, actor_context)
 
@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
-from app.core.product_fields import apply_collections, apply_image_urls
+from app.core.product_fields import apply_image_urls
 from app.core.product_schema import (
     PLATFORM_SELLER_NAME,
     ActorContext,
@@ -93,8 +93,6 @@ def _product_row(p: CanonicalProduct, actor: ActorContext) -> dict[str, Any]:
         "dispatch_hours": p.dispatch_hours,
         "is_returnable": p.is_returnable,
         "return_policy": p.return_policy,
-        "is_flash_deal": p.is_flash_deal,
-        "flash_deal_ends_at": p.flash_deal_ends_at,
         **_workflow_columns(actor),
     }
 
@@ -145,9 +143,6 @@ def create_product(product: CanonicalProduct, actor: ActorContext, *, sb: Any | 
 
     try:
         apply_image_urls(product_id, product.image_urls)
-
-        if product.collection_ids:
-            apply_collections(product_id, product.collection_ids)
 
         if actor.is_seller:
             sb.table("product_change_requests").insert(

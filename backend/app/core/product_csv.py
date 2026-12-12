@@ -87,7 +87,6 @@ def build_template_csv() -> str:
     """The single official template: canonical headers in canonical order plus two
     example rows. Served identically to admins and sellers."""
     first = {c.name: c.example for c in COLUMNS}
-    first["flash_deal_ends_at"] = ""
     rows = [list(CSV_HEADERS), [first[h] for h in CSV_HEADERS], [_SECOND_EXAMPLE.get(h, "") for h in CSV_HEADERS]]
     return _write_csv(rows)
 
@@ -134,8 +133,6 @@ def export_products_csv() -> str:
             "dispatch_hours": p.get("dispatch_hours"),
             "stock_total": p.get("stock_total"),
             "image_urls": "|".join(images),
-            "is_flash_deal": _fmt_bool(p.get("is_flash_deal")),
-            "flash_deal_ends_at": p.get("flash_deal_ends_at"),
         }
         rows.append([csv_safe_cell("" if row[h] is None else row[h]) for h in CSV_HEADERS])
     return _write_csv(rows)

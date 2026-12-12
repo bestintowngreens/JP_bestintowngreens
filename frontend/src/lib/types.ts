@@ -2,7 +2,11 @@ export interface Category {
   id: string;
   name: string;
   slug: string;
-  image_url?: string;
+  tagline?: string;
+  image_url?: string | null;
+  /** Hex colour used to tint the category tile. */
+  accent_color?: string;
+  product_count?: number;
 }
 
 export interface ProductImage {
@@ -26,8 +30,6 @@ export interface Product {
   stock_remaining: number;
   rating: number;
   rating_count: number;
-  is_flash_deal: boolean;
-  flash_deal_ends_at?: string;
   dispatch_hours: number;
   product_images: ProductImage[];
   categories?: { slug: string; name: string };
@@ -41,12 +43,22 @@ export interface Product {
   return_window_days?: number;
 }
 
-export interface Collection {
-  id: string;
-  name: string;
-  slug: string;
-  description?: string;
-  banner_url?: string;
+/** GET /api/home */
+export interface HomeRail {
+  category: { slug: string; name: string };
+  products: Product[];
+}
+
+export interface HomeResponse {
+  categories: Category[];
+  bestsellers: Product[];
+  rails: HomeRail[];
+}
+
+/** GET /api/products */
+export interface ProductListResponse {
+  items: Product[];
+  total: number;
 }
 
 export interface CartItem {

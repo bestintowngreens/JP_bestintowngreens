@@ -107,7 +107,7 @@ export const privacyContent = {
       content: [
         "Legal Entity / Business Name: [PLACEHOLDER: legal business / proprietor name]",
         "Brand: JP's Best in Town",
-        "Website: https://YOUR-DOMAIN.example",
+        "Website: https://jpsbestintowngreens.vercel.app",
         "Registered Address: [PLACEHOLDER: registered business address]",
         "Email: [PLACEHOLDER: customer support email]",
         "Grievance Email: [PLACEHOLDER: customer support email]",

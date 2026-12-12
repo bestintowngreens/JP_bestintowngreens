@@ -114,40 +114,31 @@ class TestSellerOwnership:
         assert r.status_code == 400 and "ownership" in r.json()["detail"]
         assert fake_db.rows("products") == []
 
-    def test_seller_cannot_set_admin_only_fields(self, client, fake_db):
-        r = client.post("/api/seller/products", json={"proposed_data": form_payload(fake_db, is_flash_deal=True)})
-        assert r.status_code == 400 and "admin" in r.json()["detail"]
-        r = client.post("/api/seller/products", json={"proposed_data": form_payload(fake_db, collection_ids=[fake_db.collection["id"]])})
-        assert r.status_code == 400
+    def test_seller_create_ignores_bestseller_flag(self, client, fake_db):
+        r = client.post("/api/seller/products", json={"proposed_data": form_payload(fake_db, is_bestseller=True)})
+        assert r.status_code == 201
+        assert not fake_db.rows("products")[0].get("is_bestseller")
 
-    def test_admin_can_set_flash_deal_and_collections(self, client, fake_db):
-        r = client.post("/api/admin/products", json=form_payload(fake_db, is_flash_deal=True,
-                        flash_deal_ends_at="2030-01-01T10:00:00Z", collection_ids=[fake_db.collection["id"]]))
-        assert r.status_code == 200
-        row = fake_db.rows("products")[0]
-        assert row["is_flash_deal"] and row["flash_deal_ends_at"] == "2030-01-01T10:00:00Z"
-        assert len(fake_db.rows("collection_products")) == 1
-
-    def test_seller_edit_path_cannot_smuggle_ownership_or_flash(self, client, fake_db):
+    def test_seller_edit_path_cannot_smuggle_ownership_or_bestseller(self, client, fake_db):
         client.post("/api/seller/products", json={"proposed_data": form_payload(fake_db)})
         pid = fake_db.rows("products")[0]["id"]
         fake_db.tables["products"][0]["approval_status"] = "approved"
         r = client.put(f"/api/seller/products/{pid}", json={"change_type": "price_change",
-                       "proposed_data": {"sale_price": 40, "seller_name": "Evil", "is_flash_deal": True, "stock_total": 9999}})
+                       "proposed_data": {"sale_price": 40, "seller_name": "Evil", "is_bestseller": True, "stock_total": 9999}})
         assert r.status_code == 200
-        # seller_name/is_flash_deal are admin-only: bundling them with an
+        # seller_name is admin-only: bundling it with an
         # otherwise-auto-approvable price drop forces the WHOLE edit to
         # moderation rather than silently applying the legitimate parts —
         # see test_batch1_seller_changes.py's TestClientChangeTypeIsIgnored,
         # which is what actually specifies this all-or-nothing behaviour.
         assert r.json()["auto_approved"] is False
         row = fake_db.rows("products")[0]
-        assert row["sale_price"] == 45 and row["seller_name"] == "Acme" and not row["is_flash_deal"] and row["stock_total"] == 30
+        assert row["sale_price"] == 45 and row["seller_name"] == "Acme" and not row.get("is_bestseller") and row["stock_total"] == 30
         # And even queued for admin review, the smuggled fields never made
         # it into the stored request — an admin approving this later still
         # can't be tricked into writing them.
         req = fake_db.rows("product_change_requests")[-1]
-        assert "seller_name" not in req["proposed_data"] and "is_flash_deal" not in req["proposed_data"]
+        assert "seller_name" not in req["proposed_data"] and "is_bestseller" not in req["proposed_data"]
 
 
 BAD = [
@@ -197,7 +188,7 @@ class TestNormalizationAndDefaults:
         s, _ = prepare_product(raw, SELLER_ACTOR)
         for p in (a, s):
             assert (p.is_returnable, p.dispatch_hours, p.cod_available, p.country_of_origin) == (False, 0, True, "India")
-            assert p.slug == "milk-1-l" and not p.is_flash_deal
+            assert p.slug == "milk-1-l"
             assert p.return_policy == NO_RETURNS_POLICY_TEXT
 
     def test_non_returnable_rule_is_common(self, fake_db):
@@ -220,14 +211,6 @@ class TestNormalizationAndDefaults:
     def test_stock_total_is_required(self, fake_db):
         _, errors = prepare_product(form_payload(fake_db, stock_total=None), ADMIN)
         assert any(e.field == "stock_total" and "required" in e.message for e in errors)
-
-    def test_flash_end_ignored_when_not_flash(self, fake_db):
-        p, _ = prepare_product(form_payload(fake_db, is_flash_deal=False, flash_deal_ends_at="2030-01-01"), ADMIN)
-        assert p.flash_deal_ends_at is None
-
-    def test_naive_datetime_read_as_ist(self, fake_db):
-        p, _ = prepare_product(form_payload(fake_db, is_flash_deal=True, flash_deal_ends_at="2030-01-01 05:30"), ADMIN)
-        assert p.flash_deal_ends_at == "2030-01-01T00:00:00Z"
 
     def test_conflicting_alias_is_reported(self, fake_db):
         _, errors = prepare_product(form_payload(fake_db, category=fake_db.other_category["slug"]), ADMIN)

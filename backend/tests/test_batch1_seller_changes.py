@@ -142,12 +142,12 @@ class TestClientChangeTypeIsIgnored:
         # Full http(s) URLs: image_urls rejects bare local-looking filenames
         # (see product_validation.check_image_urls), so the fixture has to
         # look like real, stored image URLs.
-        seller_world.seed("product_images", {"product_id": "prod-1", "url": "https://cdn.YOUR-DOMAIN.example/a.jpg", "sort_order": 0})
+        seller_world.seed("product_images", {"product_id": "prod-1", "url": "https://cdn.jpsbestintowngreens.vercel.app/a.jpg", "sort_order": 0})
         # unchanged related data + lower price -> still price-only
-        ok = put(client, {"sale_price": 41, "image_urls": ["https://cdn.YOUR-DOMAIN.example/a.jpg"]})
+        ok = put(client, {"sale_price": 41, "image_urls": ["https://cdn.jpsbestintowngreens.vercel.app/a.jpg"]})
         assert ok.json()["auto_approved"] is True
         seller_world.tables["products"][0]["sale_price"] = 45
-        for changed in ({"image_urls": ["https://cdn.YOUR-DOMAIN.example/evil.jpg"]},):
+        for changed in ({"image_urls": ["https://cdn.jpsbestintowngreens.vercel.app/evil.jpg"]},):
             r = put(client, {"sale_price": 41, **changed})
             assert r.json()["auto_approved"] is False, changed
 

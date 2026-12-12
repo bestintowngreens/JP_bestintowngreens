@@ -4,7 +4,7 @@ import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const API_BASE = process.env.VITE_API_URL || "http://localhost:8000/api";
-const BASE_URL = process.env.VITE_SITE_URL || "https://YOUR-DOMAIN.example";
+const BASE_URL = process.env.VITE_SITE_URL || "https://jpsbestintowngreens.vercel.app";
 
 async function fetchJSON(endpoint) {
   try {
@@ -36,17 +36,15 @@ function formatDate(dateStr) {
 async function generateSitemap() {
   console.log("???  Generating sitemap...");
 
-  const [categories, collections, productsRes] = await Promise.all([
+  const [categories, productsRes] = await Promise.all([
     fetchJSON("/categories"),
-    fetchJSON("/collections"),
-    fetchJSON("/products?page_size=1000"),
+    fetchJSON("/products?limit=1000"),
   ]);
 
   const products = productsRes?.items || productsRes || [];
 
   const urls = [
     { loc: BASE_URL, priority: 1.0, changefreq: "daily" },
-    { loc: BASE_URL + "/collection/flash-deals", priority: 0.9, changefreq: "daily" },
   ];
 
   for (const cat of categories) {
@@ -55,16 +53,6 @@ async function generateSitemap() {
       priority: 0.8,
       changefreq: "weekly",
     });
-  }
-
-  for (const col of collections) {
-    if (col.slug !== "flash-deals") {
-      urls.push({
-        loc: BASE_URL + "/collection/" + col.slug,
-        priority: 0.7,
-        changefreq: "weekly",
-      });
-    }
   }
 
   for (const prod of products) {

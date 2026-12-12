@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { Product } from "../lib/types";
-import CountdownBadge from "./CountdownBadge";
 import StarRating from "./StarRating";
 import { useWishlist } from "../hooks/useWishlist";
 import { usePendingAction } from "../context/PendingActionContext";
@@ -38,10 +37,6 @@ export default function ProductCard({ product, compact = true }: ProductCardProp
   const outOfStock = product.stock_remaining <= 0;
   const lowStock =
     !outOfStock && product.stock_total > 0 && product.stock_remaining / product.stock_total < 0.15;
-
-  // Countdown visibility is only driven by the product's own real flash-deal fields.
-  const showCountdown = product.is_flash_deal;
-  const countdownEndsAt = product.flash_deal_ends_at;
 
   const cardWidth = compact ? "w-[152px] sm:w-[176px]" : "w-full";
   const packLabel = product.pack_size || product.unit_label || "1 pack";
@@ -143,12 +138,6 @@ export default function ProductCard({ product, compact = true }: ProductCardProp
             <path d="M20.8 4.6c-1.8-1.8-4.7-1.8-6.5 0L12 6.9l-2.3-2.3c-1.8-1.8-4.7-1.8-6.5 0-1.8 1.8-1.8 4.7 0 6.5L12 20.4l8.8-9.3c1.8-1.8 1.8-4.7 0-6.5z" />
           </svg>
         </button>
-
-        {showCountdown && (
-          <div className="absolute bottom-1.5 left-1.5 right-1.5">
-            <CountdownBadge endsAt={countdownEndsAt} />
-          </div>
-        )}
 
         {outOfStock && (
           <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-white/60">

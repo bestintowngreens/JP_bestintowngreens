@@ -44,7 +44,7 @@ class SellerOut(BaseModel):
 
 class ProductChangeRequestCreate(BaseModel):
     product_id: Optional[UUID] = None
-    change_type: str  # 'new', 'edit', 'price_change', 'flash_deal'
+    change_type: str  # 'new', 'edit', 'price_change'
     proposed_data: Dict[str, Any]
 
 class ProductChangeRequestOut(BaseModel):

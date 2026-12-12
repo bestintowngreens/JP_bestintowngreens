@@ -103,8 +103,8 @@ class TestIdenticalAdminSellerBehaviour:
 
 class TestAliasesAndParsing:
     def test_legacy_admin_and_seller_headers_still_import(self, client, fake_db):
-        admin_legacy = "title,slug,category_slug,description,mrp,sale_price,stock_total,is_flash_deal,dispatch_hours,image_url\n" \
-                       "Old,old-one,vegetables,d,100,90,5,false,24,https://a.com/x.jpg\n"
+        admin_legacy = "title,slug,category_slug,description,mrp,sale_price,stock_total,dispatch_hours,image_url\n" \
+                       "Old,old-one,vegetables,d,100,90,5,24,https://a.com/x.jpg\n"
         seller_legacy = "title,description,category,mrp,sale_price,stock_total,dispatch_hours,returnable,image_urls\n" \
                         "Old2,d,Vegetables,100,90,5,24,yes,https://a.com/y.jpg\n"
         assert up(client, "admin", admin_legacy).json()["created"] == 1

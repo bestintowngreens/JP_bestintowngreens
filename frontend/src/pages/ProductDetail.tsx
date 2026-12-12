@@ -41,8 +41,6 @@ interface Product {
   stock_remaining: number;
   stock_ratio: number;
   dispatch_hours: number;
-  is_flash_deal: boolean;
-  flash_deal_ends_at: string | null;
   product_images: ProductImage[];
   categories: { slug: string; name: string } | null;
   seller_id?: string | null;
@@ -258,12 +256,6 @@ export default function ProductDetail() {
             ImageGallery's own image sits flush at the top of its box with
             no offset — same top-3/left-3/right-3 placement as before. */}
         <div className="relative mb-4 md:mb-0">
-          {product.is_flash_deal && (
-            <span className="absolute left-3 top-3 z-10 rounded-full bg-pink px-3 py-1 font-body text-[10px] font-bold uppercase tracking-wider text-white">
-              Flash Deal
-            </span>
-          )}
-
           {discount > 0 && (
             <span className="absolute right-3 top-3 z-10 rounded-full bg-sun px-2.5 py-1 font-body text-[10px] font-bold text-navy">
               {discount}% OFF

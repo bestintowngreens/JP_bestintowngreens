@@ -1,7 +1,7 @@
+import math
 import re
 from fastapi import APIRouter, HTTPException, Query
 from typing import Optional
-from datetime import datetime, timezone
 import logging
 from app.core.supabase_client import get_supabase
 from app.core.product_visibility import apply_public_visibility
@@ -139,58 +139,114 @@ def search_products(
     return {"items": ordered, "total": result.count if result.count is not None else len(ordered), "query": q}
 
 
+PRODUCT_SORTS = ("relevance", "price_asc", "price_desc", "discount_desc", "newest")
+DIETARY_TAGS = ("veg", "non_veg", "vegan", "jain")
+LIST_DEFAULT_LIMIT = 24
+LIST_MAX_LIMIT = 100
+_CATEGORY_SLUG = re.compile(r"^[a-z0-9-]{1,100}$")
+
+
+def _parse_dietary(raw: Optional[str]) -> list[str]:
+    """Comma-separated subset of DIETARY_TAGS. Blank input means no filter."""
+    if raw is None or not raw.strip():
+        return []
+    tags: list[str] = []
+    for part in raw.split(","):
+        tag = part.strip().lower()
+        if not tag:
+            continue
+        if tag not in DIETARY_TAGS:
+            raise HTTPException(400, f"dietary must be a comma-separated list of: {', '.join(DIETARY_TAGS)}")
+        if tag not in tags:
+            tags.append(tag)
+    return tags
+
+
+def _apply_list_sort(q, sort: str):
+    """relevance = bestsellers first, then newest (the storefront default)."""
+    if sort == "price_asc":
+        return q.order("sale_price").order("created_at", desc=True)
+    if sort == "price_desc":
+        return q.order("sale_price", desc=True).order("created_at", desc=True)
+    if sort == "discount_desc":
+        return q.order("discount_percent", desc=True).order("created_at", desc=True)
+    if sort == "newest":
+        return q.order("created_at", desc=True)
+    return q.order("is_bestseller", desc=True).order("created_at", desc=True)
+
+
 @router.get("")
 def list_products(
-    category_slug: Optional[str] = None,
-    brand: Optional[str] = None,
-    is_flash_deal: Optional[bool] = None,
+    category: Optional[str] = None,
+    sort: str = "relevance",
+    in_stock: bool = False,
+    dietary: Optional[str] = None,
     min_price: Optional[float] = None,
     max_price: Optional[float] = None,
-    min_rating: Optional[float] = None,
     min_discount: Optional[float] = None,
-    in_stock_only: bool = False,
-    sort: str = Query("newest", enum=["newest", "price_asc", "price_desc", "discount", "rating"]),
-    page: int = Query(1, ge=1),
-    # Bounded the same way admin.py/seller.py already bound their own
-    # page_size params (ge=1, le=100) — this one just never had a ceiling,
-    # so page_size=100000 previously returned the entire catalog, images
-    # included, in one request.
-    page_size: int = Query(24, ge=1, le=100),
+    limit: int = LIST_DEFAULT_LIMIT,
+    offset: int = 0,
 ):
+    """Storefront product listing. Only publicly visible products are returned.
+
+    Query parameters (all optional; an unknown value is a 400):
+
+    * ``category``     — category slug, e.g. ``vegetables``
+    * ``sort``         — ``relevance`` (default: bestsellers first, then newest),
+                         ``price_asc``, ``price_desc``, ``discount_desc``, ``newest``
+    * ``in_stock``     — ``true`` to hide products with no stock left
+    * ``dietary``      — comma-separated subset of ``veg,non_veg,vegan,jain``;
+                         a product matches if it has any of the listed tags
+    * ``min_price`` / ``max_price`` — sale price bounds in INR, each >= 0,
+                         ``min_price`` must not exceed ``max_price``
+    * ``min_discount`` — 0 to 100, percent off MRP
+    * ``limit``        — 1 to 100 (default 24)
+    * ``offset``       — 0 or more (default 0)
+
+    Response: ``{"items": [...], "total": <matching count>, "limit": n, "offset": n}``.
+    """
+    if sort not in PRODUCT_SORTS:
+        raise HTTPException(400, f"sort must be one of: {', '.join(PRODUCT_SORTS)}")
+    if category is not None:
+        category = category.strip() or None
+    if category is not None and not _CATEGORY_SLUG.match(category):
+        raise HTTPException(400, "category must be a category slug (lower-case letters, digits and hyphens)")
+    dietary_tags = _parse_dietary(dietary)
+
+    for name, value in (("min_price", min_price), ("max_price", max_price)):
+        if value is not None and (not math.isfinite(value) or value < 0):
+            raise HTTPException(400, f"{name} must be a number of 0 or more")
+    if min_price is not None and max_price is not None and min_price > max_price:
+        raise HTTPException(400, "min_price cannot be greater than max_price")
+    if min_discount is not None and (not math.isfinite(min_discount) or not 0 <= min_discount <= 100):
+        raise HTTPException(400, "min_discount must be between 0 and 100")
+    if not 1 <= limit <= LIST_MAX_LIMIT:
+        raise HTTPException(400, f"limit must be between 1 and {LIST_MAX_LIMIT}")
+    if offset < 0:
+        raise HTTPException(400, "offset must be 0 or more")
+
     sb = get_supabase()
-    category_embed = "categories!inner(slug, name)" if category_slug else "categories(slug, name)"
+    category_embed = "categories!inner(slug, name)" if category else "categories(slug, name)"
     q = apply_public_visibility(sb.table("products").select(
         f"{PUBLIC_PRODUCT_COLUMNS}, product_images({PUBLIC_IMAGE_COLUMNS_LIST}), {category_embed}",
         count="exact",
     ))
+    if category:
+        q = q.eq("categories.slug", category)
+    if in_stock:
+        q = q.gt("stock_remaining", 0)
+    if dietary_tags:
+        q = q.overlaps("dietary_tags", dietary_tags)
+    if min_price is not None:
+        q = q.gte("sale_price", min_price)
+    if max_price is not None:
+        q = q.lte("sale_price", max_price)
+    if min_discount is not None:
+        q = q.gte("discount_percent", min_discount)
 
-    q = _apply_shared_filters(q, category_slug, brand, min_price, max_price, min_rating, min_discount, in_stock_only)
-
-    if is_flash_deal is not None:
-        q = q.eq("is_flash_deal", is_flash_deal)
-
-    if sort == "price_asc":
-        q = q.order("sale_price")
-    elif sort == "price_desc":
-        q = q.order("sale_price", desc=True)
-    elif sort == "rating":
-        q = q.order("rating", desc=True)
-    elif sort == "discount":
-        # BUGFIX: previously a TODO — "computed client-side since it's a
-        # derived field" — which can't actually sort correctly across
-        # pages. discount_percent is now a real generated DB column (see
-        # supabase/009_discount_and_filter_indexes.sql), so this sorts
-        # properly across the whole catalog like every other sort option.
-        q = q.order("discount_percent", desc=True)
-    elif sort == "newest":
-        q = q.order("created_at", desc=True)
-
-    start = (page - 1) * page_size
-    end = start + page_size - 1
-    q = q.range(start, end)
-
+    q = _apply_list_sort(q, sort).range(offset, offset + limit - 1)
     res = q.execute()
-    return {"items": res.data, "total": res.count, "page": page, "page_size": page_size}
+    return {"items": res.data or [], "total": res.count or 0, "limit": limit, "offset": offset}
 
 
 @router.get("/brands")
@@ -205,28 +261,6 @@ def list_brands(category_slug: Optional[str] = None):
     res = q.execute()
     brands = sorted({row["brand"] for row in (res.data or []) if row.get("brand")})
     return brands
-
-
-@router.get("/flash-deals")
-def list_flash_deals(limit: int = Query(20, ge=1, le=50)):
-    """Bounded, minimal-column query powering the storefront's flash-deals
-    ribbon/countdown. Replaces a previous approach where the whole frontend
-    (storefront AND admin) prefetched 500 full product rows on every page
-    load just to answer "is there an active flash deal right now" — this
-    returns only the handful of rows and columns that question actually
-    needs.
-    """
-    sb = get_supabase()
-    now = datetime.now(timezone.utc).isoformat()
-    res = (
-        apply_public_visibility(sb.table("products").select("id, slug, title, mrp, sale_price, flash_deal_ends_at"))
-        .eq("is_flash_deal", True)
-        .gt("flash_deal_ends_at", now)
-        .order("flash_deal_ends_at")
-        .limit(limit)
-        .execute()
-    )
-    return res.data or []
 
 
 @router.get("/{slug}")

@@ -18,7 +18,7 @@
 --      tables (README section 7: rls_catalog_readonly.sql can leave it off).
 --
 -- Deliberately NOT flagged: the catalog's other tables (categories,
--- product_images, collections, ...) legitimately have public
+-- product_images, ...) legitimately have public
 -- read policies, and products keeps "public_read_approved_products", whose
 -- condition is a real filter (approved + active + not deleted), not `true`.
 
@@ -53,8 +53,7 @@ begin
     join pg_namespace n on n.oid = c.relnamespace
    where n.nspname = 'public'
      and c.relkind = 'r'
-     and c.relname in ('coupons', 'products', 'categories', 'product_images',
-                       'collections', 'collection_products')
+     and c.relname in ('coupons', 'products', 'categories', 'product_images')
      and not c.relrowsecurity;
 
   if v_no_rls is not null then

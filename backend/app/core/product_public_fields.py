@@ -2,7 +2,7 @@
 response may return, plus the allow-list for its product_images embed.
 
 Why this exists: every public product read (list, search, PDP, and the
-collection-rail endpoint in collections.py) used `select("*", ...)`. That
+homepage rail endpoint) used `select("*", ...)`. That
 returns every column on the row, including ones that were never meant to
 leave the backend:
 
@@ -38,8 +38,8 @@ inverse of the previous "*" behaviour, on purpose.
 # Plain scalar columns on `products` that are safe to return to anyone.
 PUBLIC_PRODUCT_COLUMNS = (
     "id, title, slug, description, brand, unit_label, pack_size, mrp, sale_price, "
-    "stock_total, stock_remaining, rating, rating_count, "
-    "is_flash_deal, flash_deal_ends_at, dispatch_hours, sku, "
+    "stock_total, stock_remaining, rating, rating_count, is_bestseller, "
+    "dispatch_hours, sku, "
     "country_of_origin, weight_kg, "
     "return_policy, seller_name, cod_available, is_returnable, "
     "seller_id, discount_percent, shipping_charge"

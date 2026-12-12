@@ -12,7 +12,7 @@ import pytest
 
 from tests._next_fix_support import bearer, client, db  # noqa: F401
 
-CATEGORY = {"id": "cat-veg", "name": "Vegetables", "slug": "vegetables", "parent_id": None}
+CATEGORY = {"id": "cat-veg", "name": "Vegetables", "slug": "vegetables"}
 CSV_HEAD = "title,category,mrp,sale_price,stock_total,shipping_charge"
 
 

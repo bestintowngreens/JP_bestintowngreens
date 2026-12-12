@@ -13,13 +13,20 @@ create table admin_users (
 );
 
 -- ============ CATEGORIES ============
+-- Flat model: exactly five top-level categories, no subcategories.
+-- tagline is the one line shown on the home/category tile. accent_color drives
+-- the tile background. show_on_home controls whether the category gets a rail
+-- on the home page. is_active hides a category from every public read.
 create table categories (
   id uuid primary key default uuid_generate_v4(),
   name text not null,
   slug text unique not null,
-  parent_id uuid references categories(id) on delete set null,
   image_url text,
+  tagline text check (tagline is null or char_length(tagline) <= 80),
+  accent_color text not null default '#F8CB46' check (accent_color ~ '^#[0-9A-Fa-f]{6}$'),
   sort_order int default 0,
+  is_active boolean not null default true,
+  show_on_home boolean not null default true,
   created_at timestamptz default now()
 );
 
@@ -79,8 +86,7 @@ create table products (
   rating numeric(2,1) default 0,
   rating_count int default 0,
   is_active boolean default true,
-  is_flash_deal boolean default false,
-  flash_deal_ends_at timestamptz,
+  is_bestseller boolean not null default false,
   dispatch_hours int default 0,
   created_at timestamptz default now(),
   updated_at timestamptz default now(),
@@ -99,7 +105,7 @@ create table products (
 );
 
 create index idx_products_category on products(category_id);
-create index idx_products_flash on products(is_flash_deal) where is_flash_deal = true;
+create index idx_products_bestseller on products(is_bestseller) where is_bestseller = true;
 create index idx_products_seller_id on products(seller_id);
 create index idx_products_approval_status on products(approval_status);
 
@@ -117,25 +123,6 @@ create table product_tags (
   product_id uuid references products(id) on delete cascade,
   tag text not null,
   primary key (product_id, tag)
-);
-
--- ============ DEAL COLLECTIONS ============
-create table collections (
-  id uuid primary key default uuid_generate_v4(),
-  name text not null,
-  slug text unique not null,
-  description text,
-  banner_url text,
-  sort_order int default 0,
-  is_active boolean default true
-);
-
--- ============ COLLECTION PRODUCTS ============
-create table collection_products (
-  collection_id uuid references collections(id) on delete cascade,
-  product_id uuid references products(id) on delete cascade,
-  sort_order int default 0,
-  primary key (collection_id, product_id)
 );
 
 -- ============ ADDRESSES ============
@@ -443,8 +430,6 @@ alter table seller_payouts enable row level security;
 alter table categories enable row level security;
 alter table products enable row level security;
 alter table product_images enable row level security;
-alter table collections enable row level security;
-alter table collection_products enable row level security;
 alter table coupons enable row level security;
 
 -- Customer policies
@@ -469,11 +454,9 @@ create policy "Users manage own wishlist" on wishlist_items
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
 -- Public read policies
-create policy "Public read categories" on categories for select using (true);
+create policy "Public read active categories" on categories for select using (is_active = true);
 create policy "Public read products" on products for select using (true);
 create policy "Public read product_images" on product_images for select using (true);
-create policy "Public read collections" on collections for select using (true);
-create policy "Public read collection_products" on collection_products for select using (true);
 create policy "Public read coupons" on coupons for select using (true);
 
 -- Admin write policies
@@ -484,12 +467,6 @@ create policy "Admins write products" on products
   for all using (is_admin(auth.uid())) with check (is_admin(auth.uid()));
 
 create policy "Admins write product_images" on product_images
-  for all using (is_admin(auth.uid())) with check (is_admin(auth.uid()));
-
-create policy "Admins write collections" on collections
-  for all using (is_admin(auth.uid())) with check (is_admin(auth.uid()));
-
-create policy "Admins write collection_products" on collection_products
   for all using (is_admin(auth.uid())) with check (is_admin(auth.uid()));
 
 create policy "Admins write coupons" on coupons
@@ -531,12 +508,12 @@ create policy "admin_all_payouts" on seller_payouts
 -- ============================================================================
 
 -- Food-only taxonomy. Categories are seeded below with food categories only.
-insert into public.categories (name, slug, sort_order) values
-  ('Vegetables', 'vegetables', 1),
-  ('Fruits', 'fruits', 2),
-  ('Groceries', 'groceries', 3),
-  ('Snacks', 'snacks', 4),
-  ('Mom''s Best', 'moms-best', 5);
+insert into public.categories (name, slug, sort_order, tagline) values
+  ('Vegetables', 'vegetables', 1, 'Fresh from the farm'),
+  ('Fruits', 'fruits', 2, 'Ripe, sweet and seasonal'),
+  ('Groceries', 'groceries', 3, 'Everyday essentials, delivered'),
+  ('Snacks', 'snacks', 4, 'Crunchy, tasty, ready to munch'),
+  ('Mom''s Best', 'moms-best', 5, 'Homemade favourites, packed with love');
 
 -- Product fields used by a food catalogue. Pack size is descriptive; quantity
 -- in cart/order is an INTEGER count of packs, never a fractional weight.
@@ -739,12 +716,12 @@ as $$
 begin
   if (new.title, new.slug, new.description, new.category_id, new.brand, new.unit_label,
       new.pack_size, new.country_of_origin, new.mrp, new.sale_price, new.stock_total,
-      new.dispatch_hours, new.is_flash_deal, new.flash_deal_ends_at, new.seller_name,
+      new.dispatch_hours, new.seller_name,
       new.weight_kg, new.return_policy, new.cod_available, new.is_returnable, new.deleted_at)
      is distinct from
      (old.title, old.slug, old.description, old.category_id, old.brand, old.unit_label,
       old.pack_size, old.country_of_origin, old.mrp, old.sale_price, old.stock_total,
-      old.dispatch_hours, old.is_flash_deal, old.flash_deal_ends_at, old.seller_name,
+      old.dispatch_hours, old.seller_name,
       old.weight_kg, old.return_policy, old.cod_available, old.is_returnable, old.deleted_at)
   then
     new.version := old.version + 1;
@@ -1077,8 +1054,6 @@ begin
       sale_price = case when v_p ? 'sale_price' then (v_p->>'sale_price')::numeric else sale_price end,
       stock_total = case when v_p ? 'stock_total' then (v_p->>'stock_total')::integer else stock_total end,
       dispatch_hours = case when v_p ? 'dispatch_hours' then (v_p->>'dispatch_hours')::integer else dispatch_hours end,
-      is_flash_deal = case when v_p ? 'is_flash_deal' then (v_p->>'is_flash_deal')::boolean else is_flash_deal end,
-      flash_deal_ends_at = case when v_p ? 'flash_deal_ends_at' then (v_p->>'flash_deal_ends_at')::timestamptz else flash_deal_ends_at end,
       seller_name = case when v_p ? 'seller_name' then v_p->>'seller_name' else seller_name end,
       weight_kg = case when v_p ? 'weight_kg' then (v_p->>'weight_kg')::numeric else weight_kg end,
       return_policy = case when v_p ? 'return_policy' then v_p->>'return_policy' else return_policy end,
@@ -1197,14 +1172,3 @@ create policy admin_users_read_own on public.admin_users
 --   VALUES ('<AUTH_USER_UUID>', 'Admin Name', 'admin')
 --   ON CONFLICT (id) DO UPDATE SET role = 'admin';
 -- Configure PIN codes and delivery slots only after operations confirms them.
-
--- Let the backend (service_role) use every table, sequence and function in public.
-grant usage on schema public to anon, authenticated, service_role;
-grant all on all tables in schema public to service_role;
-grant all on all sequences in schema public to service_role;
-grant all on all functions in schema public to service_role;
-
--- Apply the same to tables created later.
-alter default privileges in schema public grant all on tables to service_role;
-alter default privileges in schema public grant all on sequences to service_role;
-alter default privileges in schema public grant all on functions to service_role;

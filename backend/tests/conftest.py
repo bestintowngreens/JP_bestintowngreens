@@ -24,8 +24,8 @@ os.environ.setdefault("RAZORPAY_KEY_SECRET", "fake_razorpay_secret")
 os.environ.setdefault("RAZORPAY_WEBHOOK_SECRET", "fake_webhook_secret")
 os.environ.setdefault("STOCK_RELEASE_SECRET", "fake_release_secret")
 os.environ.setdefault("BREVO_API_KEY", "fake_brevo_key")
-os.environ.setdefault("BREVO_SENDER_EMAIL", "test@YOUR-DOMAIN.example")
-os.environ.setdefault("ADMIN_NOTIFY_EMAIL", "admin@YOUR-DOMAIN.example")
+os.environ.setdefault("BREVO_SENDER_EMAIL", "test@jpsbestintowngreens.vercel.app")
+os.environ.setdefault("ADMIN_NOTIFY_EMAIL", "admin@jpsbestintowngreens.vercel.app")
 # Fernet requires a real 44-char base64 key shape, so generate one rather
 # than faking the string — an invalid key would crash crypto.py on import.
 from cryptography.fernet import Fernet  # noqa: E402
@@ -61,7 +61,6 @@ def mock_supabase(monkeypatch):
         "app.routers.admin_sellers",
         "app.routers.admin",
         "app.routers.products",
-        "app.routers.collections",
         "app.core.moderation",
     ]:
         mod = sys.modules.get(mod_name)
@@ -99,10 +98,10 @@ def fake_db(monkeypatch):
     """FakeSupabase patched into every module that imported get_supabase.
 
     Seeds a minimal, always-present set of reference rows (two food
-    categories and a collection) so tests that build a product payload — the
-    product-creation and CSV-import suites in particular — have real ids to
-    point category_id/collection_ids at without each test seeding its own.
-    Exposed as plain attributes (db.category, db.other_category, db.collection)
+    categories) so tests that build a product payload — the product-creation
+    and CSV-import suites in particular — have real ids to point category_id
+    at without each test seeding its own.
+    Exposed as plain attributes (db.category, db.other_category)
     since that's how those tests already reference them; other suites that
     don't touch these tables are unaffected.
     """
@@ -122,11 +121,9 @@ def fake_db(monkeypatch):
         row = {"id": str(uuid.uuid4()), **fields}
         return row
 
-    db.category = _row(name="Vegetables", slug="vegetables", parent_id=None)
-    db.other_category = _row(name="Fruits", slug="fruits", parent_id=None)
-    db.collection = _row(name="New Arrivals", slug="new-arrivals")
+    db.category = _row(name="Vegetables", slug="vegetables", is_active=True, show_on_home=True, sort_order=1)
+    db.other_category = _row(name="Fruits", slug="fruits", is_active=True, show_on_home=True, sort_order=2)
     db.seed("categories", db.category, db.other_category)
-    db.seed("collections", db.collection)
 
     return db
 

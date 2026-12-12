@@ -8,4 +8,4 @@ Disallow: /account
 Disallow: /orders
 Disallow: /wishlist
 
-Sitemap: https://YOUR-DOMAIN.example/sitemap.xml
+Sitemap: https://jpsbestintowngreens.vercel.app/sitemap.xml

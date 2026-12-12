@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Body, Depends, HTTPException, UploadFile, File, Query
 from fastapi.responses import StreamingResponse
 import math
+import re
 from pydantic import BaseModel
 from datetime import datetime, timedelta, timezone
 from collections import defaultdict
@@ -35,7 +36,6 @@ from app.core.product_fields import (
     validate_product_pricing,
     validate_product_shipping_charge,
     apply_image_urls,
-    apply_collections,
 )
 
 router = APIRouter(dependencies=[Depends(require_admin)])
@@ -51,44 +51,104 @@ async def upload_admin_product_image(file: UploadFile = File(...)):
     return {"url": url}
 
 
+CATEGORY_DEFAULT_ACCENT = "#F8CB46"
+CATEGORY_NAME_MAX = 60
+CATEGORY_TAGLINE_MAX = 80
+CATEGORY_SORT_MAX = 9999
+_HEX_COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
+
+
 class CategoryIn(BaseModel):
+    """Create payload. Flat model: no parent, no subcategories."""
     name: str
-    parent_id: str | None = None
+    tagline: str | None = None          # one short line shown on the tile
+    image_url: str | None = None        # public http(s) URL
+    accent_color: str = CATEGORY_DEFAULT_ACCENT  # '#RRGGBB'
+    sort_order: int = 0
+    is_active: bool = True              # hidden from every public read when false
+    show_on_home: bool = True           # gets a rail on the home page when true
 
 
-class CategoryRename(BaseModel):
-    name: str
+class CategoryUpdate(BaseModel):
+    """Partial update: a field left out (None) is not changed. An empty
+    tagline or image_url clears it."""
+    name: str | None = None
+    tagline: str | None = None
+    image_url: str | None = None
+    accent_color: str | None = None
+    sort_order: int | None = None
+    is_active: bool | None = None
+    show_on_home: bool | None = None
 
 
-def find_or_create_category(name: str, parent_id: str | None = None) -> dict:
-    """Idempotent create: if a
-    category with the same (normalized) name already exists — at the
-    same level of the tree — return it instead of erroring, so two admins
-    (or an admin re-submitting after a network hiccup) typing "Leafy Greens"
-    twice doesn't create a near-duplicate category.
-    """
+def _clean_category_fields(data: dict) -> dict:
+    """Validates and normalizes the category fields that were supplied.
+    Only keys present in ``data`` are checked, so the same rules serve create
+    (all keys filled from defaults) and partial update. Raises a 400."""
+    out: dict = {}
+    if "name" in data:
+        name = (data["name"] or "").strip()
+        if not name:
+            raise HTTPException(400, "Category name can't be empty")
+        if len(name) > CATEGORY_NAME_MAX:
+            raise HTTPException(400, f"Category name must be {CATEGORY_NAME_MAX} characters or fewer")
+        if not slugify(name):
+            raise HTTPException(400, "Category name must contain at least one letter or number")
+        out["name"] = name
+    if "tagline" in data:
+        tagline = (data["tagline"] or "").strip()
+        if len(tagline) > CATEGORY_TAGLINE_MAX:
+            raise HTTPException(400, f"Tagline must be {CATEGORY_TAGLINE_MAX} characters or fewer")
+        if "\n" in tagline or "\r" in tagline:
+            raise HTTPException(400, "Tagline must be a single line")
+        out["tagline"] = tagline or None
+    if "image_url" in data:
+        url = (data["image_url"] or "").strip()
+        if url:
+            if len(url) > 2048:
+                raise HTTPException(400, "image_url is too long (max 2048 characters)")
+            if not url.lower().startswith(("https://", "http://")):
+                raise HTTPException(400, "image_url must be a public http(s) URL")
+        out["image_url"] = url or None
+    if "accent_color" in data:
+        color = (data["accent_color"] or "").strip()
+        if not _HEX_COLOR.match(color):
+            raise HTTPException(400, "accent_color must be a hex colour like #F8CB46")
+        out["accent_color"] = color.upper()
+    if "sort_order" in data:
+        order = data["sort_order"]
+        if order is None or isinstance(order, bool) or not (0 <= order <= CATEGORY_SORT_MAX):
+            raise HTTPException(400, f"sort_order must be a whole number from 0 to {CATEGORY_SORT_MAX}")
+        out["sort_order"] = order
+    for flag in ("is_active", "show_on_home"):
+        if flag in data:
+            if not isinstance(data[flag], bool):
+                raise HTTPException(400, f"{flag} must be true or false")
+            out[flag] = data[flag]
+    return out
+
+
+def find_or_create_category(payload: CategoryIn) -> dict:
+    """Idempotent create: if a category with the same slug already exists,
+    return it instead of erroring, so two admins (or an admin re-submitting
+    after a network hiccup) typing "Leafy Greens" twice doesn't create a
+    near-duplicate category."""
     sb = get_supabase()
-    name = name.strip()
-    if not name:
-        raise HTTPException(400, "Category name can't be empty")
-    if len(name) > 60:
-        raise HTTPException(400, "Category name must be 60 characters or fewer")
-    slug = slugify(name)
-    if not slug:
-        raise HTTPException(400, "Category name must contain at least one letter or number")
+    fields = _clean_category_fields(payload.model_dump())
+    slug = slugify(fields["name"])
 
     existing = sb.table("categories").select("*").eq("slug", slug).execute()
     if existing.data:
         return existing.data[0]
 
-    row = {"name": name, "slug": slug, "parent_id": parent_id}
+    row = {"slug": slug, **fields}
     try:
         res = sb.table("categories").insert(row).execute()
         return res.data[0]
     except Exception:
-        # Race-condition fallback: two admins
-        # creating the identically-named category at once shouldn't 500
-        # for whichever request loses the unique-slug race.
+        # Race-condition fallback: two admins creating the identically-named
+        # category at once shouldn't 500 for whichever request loses the
+        # unique-slug race.
         existing = sb.table("categories").select("*").eq("slug", slug).execute()
         if existing.data:
             return existing.data[0]
@@ -97,13 +157,18 @@ def find_or_create_category(name: str, parent_id: str | None = None) -> dict:
 
 @router.get("/categories")
 def list_categories_for_admin():
-    """Every category with a live product count, so the admin "manage
-    categories" screen can show exactly what a delete would affect
-    before it happens.
+    """Every category (active and hidden) with a live product count, so the
+    admin "manage categories" screen can show exactly what a delete would
+    affect before it happens.
     """
     sb = get_supabase()
     categories = (
-        sb.table("categories").select("id, name, slug, parent_id, sort_order").order("sort_order").order("name").execute().data
+        sb.table("categories")
+        .select("id, name, slug, image_url, tagline, accent_color, sort_order, is_active, show_on_home")
+        .order("sort_order")
+        .order("name")
+        .execute()
+        .data
         or []
     )
     if not categories:
@@ -127,28 +192,32 @@ def list_categories_for_admin():
 
 @router.post("/categories", status_code=201)
 def create_category_as_admin(payload: CategoryIn):
-    return find_or_create_category(payload.name, payload.parent_id)
+    """Creates a category, or returns the existing one with the same slug."""
+    return find_or_create_category(payload)
 
 
 @router.patch("/categories/{category_id}")
-def rename_category_as_admin(category_id: str, payload: CategoryRename):
+def update_category_as_admin(category_id: str, payload: CategoryUpdate):
+    """Partial update of any category field. A name change also changes the
+    slug, which must stay unique."""
     sb = get_supabase()
     existing = sb.table("categories").select("*").eq("id", category_id).execute()
     if not existing.data:
         raise HTTPException(404, "Category not found")
 
-    name = payload.name.strip()
-    if not name:
-        raise HTTPException(400, "Category name can't be empty")
-    new_slug = slugify(name)
-    if not new_slug:
-        raise HTTPException(400, "Category name must contain at least one letter or number")
+    supplied = payload.model_dump(exclude_none=True)
+    if not supplied:
+        raise HTTPException(400, "No fields to update")
+    updates = _clean_category_fields(supplied)
 
-    conflict = sb.table("categories").select("id").eq("slug", new_slug).neq("id", category_id).execute()
-    if conflict.data:
-        raise HTTPException(409, f"A category named '{name}' already exists")
+    if "name" in updates:
+        new_slug = slugify(updates["name"])
+        conflict = sb.table("categories").select("id").eq("slug", new_slug).neq("id", category_id).execute()
+        if conflict.data:
+            raise HTTPException(409, f"A category named '{updates['name']}' already exists")
+        updates["slug"] = new_slug
 
-    sb.table("categories").update({"name": name, "slug": new_slug}).eq("id", category_id).execute()
+    sb.table("categories").update(updates).eq("id", category_id).execute()
     return {"updated": True}
 
 
@@ -172,12 +241,6 @@ def delete_category_as_admin(category_id: str, force: bool = False):
 
     sb.table("categories").delete().eq("id", category_id).execute()
     return {"deleted": True, "uncategorized": count}
-
-
-@router.get("/collections")
-def list_collections_for_admin():
-    sb = get_supabase()
-    return sb.table("collections").select("id, name, slug").order("name").execute().data
 
 
 @router.post("/products")
@@ -262,11 +325,9 @@ class ProductUpdate(BaseModel):
     stock_total: int | None = None
     stock_remaining: int | None = None
     dispatch_hours: int | None = None
-    is_flash_deal: bool | None = None
-    flash_deal_ends_at: str | None = None
     is_active: bool | None = None  # publish/unpublish
+    is_bestseller: bool | None = None  # feeds the home page "Bestsellers" rail
     image_urls: list[str] | None = None  # None = leave photos untouched; [] = clear all
-    collection_ids: list[str] | None = None  # None = leave rails untouched; [] = remove from all
     is_returnable: bool | None = None
     return_policy: str | None = None
 
@@ -299,7 +360,7 @@ def get_product_for_edit(product_id: str):
     res = (
         sb.table("products")
         .select(
-            "*, product_images(url, is_primary), collection_products(collection_id)"
+            "*, product_images(url, is_primary)"
         )
         .eq("id", product_id)
         .single()
@@ -314,17 +375,16 @@ def get_product_for_edit(product_id: str):
 def update_product(product_id: str, payload: ProductUpdate):
     sb = get_supabase()
     data = payload.dict()
-    # image_urls/collection_ids don't live on the `products` table — pull them
-    # out before the raw column update (spreading them in would fail: no such
-    # column) and apply each through its own related-table write instead.
-    # Distinguishing "not provided" (None — leave existing data alone) from
-    # "explicitly empty" ([] — clear it all) is exactly why ProductUpdate
-    # declares these as Optional rather than defaulting to a list.
+    # image_urls doesn't live on the `products` table — pull it out before the
+    # raw column update (spreading it in would fail: no such column) and apply
+    # it through its own related-table write instead. Distinguishing "not
+    # provided" (None — leave existing data alone) from "explicitly empty" ([]
+    # — clear it all) is exactly why ProductUpdate declares it as Optional
+    # rather than defaulting to a list.
     image_urls = data.pop("image_urls", None)
-    collection_ids = data.pop("collection_ids", None)
     updates = {k: v for k, v in data.items() if v is not None}
 
-    if not updates and image_urls is None and collection_ids is None:
+    if not updates and image_urls is None:
         raise HTTPException(400, "No fields to update")
 
     if "mrp" in updates or "sale_price" in updates:
@@ -344,9 +404,22 @@ def update_product(product_id: str, payload: ProductUpdate):
         sb.table("products").update(updates).eq("id", product_id).execute()
     if image_urls is not None:
         apply_image_urls(product_id, image_urls)
-    if collection_ids is not None:
-        apply_collections(product_id, collection_ids)
     return {"updated": True}
+
+
+class BestsellerIn(BaseModel):
+    is_bestseller: bool
+
+
+@router.patch("/products/{product_id}/bestseller")
+def set_product_bestseller(product_id: str, payload: BestsellerIn):
+    """Adds or removes a product from the home page "Bestsellers" rail."""
+    sb = get_supabase()
+    existing = sb.table("products").select("id").eq("id", product_id).maybe_single().execute()
+    if not existing or not existing.data:
+        raise HTTPException(404, "Product not found")
+    sb.table("products").update({"is_bestseller": payload.is_bestseller}).eq("id", product_id).execute()
+    return {"id": product_id, "is_bestseller": payload.is_bestseller}
 
 
 @router.get("/customers")

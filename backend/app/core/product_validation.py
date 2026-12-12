@@ -140,7 +140,7 @@ def check_image_urls(urls: list[str]) -> list[FieldError]:
 
 def validate_product(product: CanonicalProduct, actor: ActorContext, refs: Any | None = None) -> list[FieldError]:
     """Every business rule for a new product. ``refs`` adds the database-backed
-    checks (category / collections exist and belong together);
+    checks (the category exists);
     without it only the pure rules run."""
     errors: list[FieldError] = []
 
@@ -182,13 +182,6 @@ def validate_product(product: CanonicalProduct, actor: ActorContext, refs: Any |
     # stock, images
     errors += _check_int_range("stock_total", product.stock_total, 0, MAX_STOCK_UNITS)
     errors += check_image_urls(product.image_urls)
-
-    # admin-only capabilities
-    if not actor.is_admin:
-        if product.is_flash_deal:
-            errors.append(FieldError("is_flash_deal", "is_flash_deal can only be set by an admin", True))
-        if product.collection_ids:
-            errors.append(FieldError("collection_ids", "collection_ids can only be set by an admin"))
 
     # database-backed references
     if refs is not None:

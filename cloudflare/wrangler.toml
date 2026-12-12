@@ -14,7 +14,7 @@ crons = ["*/5 * * * *", "0 3 * * *"]
 
 # BACKEND_URL is not a secret — fine as a plain var here.
 [vars]
-BACKEND_URL = "https://YOUR-API-DOMAIN.example"
+BACKEND_URL = "https://jp-bestintowngreens.vercel.app"
 
 # STOCK_RELEASE_SECRET is NOT set here — it's a secret, set via:
 #   wrangler secret put STOCK_RELEASE_SECRET

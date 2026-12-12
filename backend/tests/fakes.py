@@ -20,6 +20,12 @@ class Result:
         self.count = count
 
 
+def _sort_key(value):
+    # NULLs sort first ascending (PostgreSQL's DESC default puts them last in
+    # ASC terms; tests here never depend on NULL placement).
+    return (0, 0) if value is None else (1, value)
+
+
 class FakeQuery:
     def __init__(self, db, table):
         self.db, self.table = db, table
@@ -30,6 +36,8 @@ class FakeQuery:
         self._count = None
         self._limit = None
         self._on_conflict = None
+        self._order = []          # [(column, desc)] in the order the code applied them
+        self._range = None        # (start, end) inclusive, PostgREST-style
 
     # -- builders
     def select(self, cols="*", count=None):
@@ -70,11 +78,23 @@ class FakeQuery:
     def gt(self, col, val):
         self.filters.append(("gt", col, val)); return self
 
+    def gte(self, col, val):
+        self.filters.append(("gte", col, val)); return self
+
+    def lte(self, col, val):
+        self.filters.append(("lte", col, val)); return self
+
+    def overlaps(self, col, vals):
+        self.filters.append(("ov", col, list(vals))); return self
+
     def lt(self, col, val):
         self.filters.append(("lt", col, val)); return self
 
-    def order(self, *a, **k): return self
-    def range(self, *a, **k): return self
+    def order(self, col, desc=False, **_):
+        self._order.append((col, bool(desc))); return self
+
+    def range(self, start, end):
+        self._range = (start, end); return self
 
     def limit(self, n):
         self._limit = n; return self
@@ -98,6 +118,9 @@ class FakeQuery:
                 if str(cur).lower() != pat.lower(): return False
             if op == "gt" and not (cur is not None and cur > val): return False
             if op == "lt" and not (cur is not None and cur < val): return False
+            if op == "gte" and not (cur is not None and cur >= val): return False
+            if op == "lte" and not (cur is not None and cur <= val): return False
+            if op == "ov" and not (cur and set(cur) & set(val)): return False
         return True
 
     @staticmethod
@@ -118,6 +141,12 @@ class FakeQuery:
                             [tuple(f) for f in self.filters]))
         if self.op == "select":
             found = [copy.deepcopy(r) for r in rows if self._match(r)]
+            total = len(found)  # exact count is taken before ordering/paging, as PostgREST does
+            for col, desc in reversed(self._order):
+                found.sort(key=lambda r, c=col: _sort_key(self._get(r, c)), reverse=desc)
+            if self._range is not None:
+                start, end = self._range
+                found = found[start:end + 1]
             if self._limit is not None:
                 found = found[: self._limit]
             if self._single:
@@ -126,7 +155,7 @@ class FakeQuery:
                         return None  # real postgrest-py behaviour
                     raise Exception("The result contains 0 rows")
                 return Result(found[0])
-            return Result(found, count=len(found) if self._count else None)
+            return Result(found, count=total if self._count else None)
 
         if self.op == "insert":
             if self.table in self.db.fail_on:
@@ -176,7 +205,7 @@ class FakeQuery:
     # (an order must keep its line items even after the product is gone).
     _CASCADE_CHILD_TABLES = (
         "product_images", "product_tags",
-        "collection_products", "cart_items",
+        "cart_items",
         "wishlist_items", "product_change_requests",
     )
 
@@ -264,8 +293,7 @@ class _Rpc:
 # deleted_at staleness rules, same column set applied on approval.
 _MODERATION_APPLIED_COLUMNS = (
     "title", "slug", "description", "category_id", "brand", "seller_name",
-    "mrp", "sale_price", "stock_total", "dispatch_hours", "is_flash_deal",
-    "flash_deal_ends_at", "country_of_origin",
+    "mrp", "sale_price", "stock_total", "dispatch_hours", "country_of_origin",
     "weight_kg", "return_policy", "cod_available", "is_returnable",
 )
 

@@ -489,7 +489,7 @@ async def request_product_edit(product_id: str, data: dict, seller=Depends(requi
     # still forces moderation instead of being silently dropped into an
     # auto-approved price edit.
     proposed = dict(raw_proposed)
-    for forbidden in ("seller_id", "seller_name", "is_flash_deal", "flash_deal_ends_at", "is_active", "approval_status", "stock_remaining"):
+    for forbidden in ("seller_id", "seller_name", "is_bestseller", "is_active", "approval_status", "stock_remaining"):
         proposed.pop(forbidden, None)
 
     prod = sb.table("products").select("*").eq("id", product_id).eq("seller_id", seller["id"]).maybe_single().execute()

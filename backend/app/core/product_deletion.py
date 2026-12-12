@@ -5,7 +5,7 @@
   order history can't be erased (order_items.product_id is ON DELETE NO ACTION,
   and past orders must stay intact), so it is *archived* instead: unpublished and
   marked rejected — the same state the old seller "Remove" button produced.
-  Everything else is erased for real (images, collection rows, cart/wishlist
+  Everything else is erased for real (images, cart/wishlist
   rows and change requests cascade).
 * ``request_product_deletions`` — the seller side: a seller never deletes
   directly; each owned product gets a pending ``change_type = "delete"`` request

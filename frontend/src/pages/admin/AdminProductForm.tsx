@@ -12,11 +12,6 @@ interface Category {
   name: string;
   slug: string;
 }
-interface Collection {
-  id: string;
-  name: string;
-  slug: string;
-}
 
 const slugify = (s: string) =>
   s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
@@ -27,7 +22,6 @@ export default function AdminProductForm() {
   const navigate = useNavigate();
 
   const [categories, setCategories] = useState<Category[]>([]);
-  const [collections, setCollections] = useState<Collection[]>([]);
   const [addingCategory, setAddingCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [creatingCategory, setCreatingCategory] = useState(false);
@@ -45,15 +39,12 @@ export default function AdminProductForm() {
   const [stockTotal, setStockTotal] = useState("");
   const [stockRemaining, setStockRemaining] = useState(""); // edit mode only
   const [dispatchHours, setDispatchHours] = useState("0");
-  const [isFlashDeal, setIsFlashDeal] = useState(false);
-  const [flashEndsAt, setFlashEndsAt] = useState("");
   const [isActive, setIsActive] = useState(true); // edit mode only
   const [shippingCharge, setShippingCharge] = useState("0");
   const [isReturnable, setIsReturnable] = useState(false);
   const [returnWindowDays, setReturnWindowDays] = useState("7");
   const [returnPolicy, setReturnPolicy] = useState("");
   const [images, setImages] = useState<ImageSlot[]>([]);
-  const [selectedCollections, setSelectedCollections] = useState<string[]>([]);
 
   const [loadingProduct, setLoadingProduct] = useState(isEditMode);
   const [submitting, setSubmitting] = useState(false);
@@ -64,7 +55,6 @@ export default function AdminProductForm() {
       setCategories(res.data);
       if (!isEditMode && res.data[0]) setCategoryId(res.data[0].id);
     });
-    adminApi.get<Collection[]>("/admin/collections").then((res) => setCollections(res.data));
   }, []);
 
   const handleCreateCategory = async () => {
@@ -90,7 +80,7 @@ export default function AdminProductForm() {
   };
 
   // Pre-fill the form when editing an existing product — including
-  // photos, pack size, and collection placement, all now returned by
+  // photos and pack size, all now returned by
   // GET /admin/products/{id} and all now editable via the same PATCH
   // this form already submits (previously these three were dropped
   // entirely on edit, with a note telling admins to use Supabase
@@ -111,8 +101,6 @@ export default function AdminProductForm() {
       setStockTotal(String(p.stock_total));
       setStockRemaining(String(p.stock_remaining));
       setDispatchHours(String(p.dispatch_hours));
-      setIsFlashDeal(p.is_flash_deal);
-      setFlashEndsAt(p.flash_deal_ends_at ? p.flash_deal_ends_at.slice(0, 16) : "");
       setIsActive(p.is_active);
       setShippingCharge(String(p.shipping_charge ?? 0));
       setIsReturnable(p.is_returnable ?? true);
@@ -120,7 +108,6 @@ export default function AdminProductForm() {
       setReturnPolicy(p.return_policy || "");
       const urls = (p.product_images || []).map((img: { url: string }) => img.url);
       setImages(urls.map((url: string, i: number) => ({ id: `existing-${i}`, url, uploading: false })));
-      setSelectedCollections((p.collection_products || []).map((c: { collection_id: string }) => c.collection_id));
       setLoadingProduct(false);
     });
   }, [id]);
@@ -140,14 +127,11 @@ export default function AdminProductForm() {
     setPackSize("");
     setDispatchHours("0");
     setStockTotal("");
-    setIsFlashDeal(false);
-    setFlashEndsAt("");
     setShippingCharge("0");
     setIsReturnable(false);
     setReturnWindowDays("7");
     setReturnPolicy("");
     setImages([]);
-    setSelectedCollections([]);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -198,15 +182,12 @@ export default function AdminProductForm() {
           stock_total: parseInt(stockTotal, 10),
           stock_remaining: parseInt(stockRemaining, 10),
           dispatch_hours: parseInt(dispatchHours, 10),
-          is_flash_deal: isFlashDeal,
-          flash_deal_ends_at: isFlashDeal && flashEndsAt ? new Date(flashEndsAt).toISOString() : null,
           is_active: isActive,
           shipping_charge: parseFloat(shippingCharge),
           is_returnable: isReturnable,
           return_policy: isReturnable ? returnPolicy.trim() || null : "No returns or exchanges on this item",
           return_window_days: isReturnable ? parseInt(returnWindowDays, 10) || 7 : 7,
           image_urls: images.filter((img) => img.url).map((img) => img.url as string),
-          collection_ids: selectedCollections,
         });
         setMessage({ type: "success", text: "Saved." });
       } else {
@@ -221,14 +202,11 @@ export default function AdminProductForm() {
           pack_size: packSize.trim() || null,
           stock_total: parseInt(stockTotal, 10),
           dispatch_hours: parseInt(dispatchHours, 10),
-          is_flash_deal: isFlashDeal,
-          flash_deal_ends_at: isFlashDeal && flashEndsAt ? new Date(flashEndsAt).toISOString() : null,
           shipping_charge: parseFloat(shippingCharge),
           is_returnable: isReturnable,
           return_policy: isReturnable ? returnPolicy.trim() || null : "No returns or exchanges on this item",
           return_window_days: isReturnable ? parseInt(returnWindowDays, 10) || 7 : 7,
           image_urls: images.filter((img) => img.url).map((img) => img.url as string),
-          collection_ids: selectedCollections,
         });
         setMessage({ type: "success", text: `Created "${res.data.slug}" — live on the site now.` });
         resetForm();
@@ -448,25 +426,6 @@ export default function AdminProductForm() {
           </select>
         </div>
 
-        <div className="rounded-card bg-white p-4">
-          <label className="flex items-center gap-2 font-body text-sm font-medium text-ink">
-            <input
-              type="checkbox"
-              checked={isFlashDeal}
-              onChange={(e) => setIsFlashDeal(e.target.checked)}
-            />
-            Flash deal (shows countdown badge)
-          </label>
-          {isFlashDeal && (
-            <input
-              type="datetime-local"
-              value={flashEndsAt}
-              onChange={(e) => setFlashEndsAt(e.target.value)}
-              className="mt-3 w-full rounded-md border border-ink/15 px-3 py-2 font-mono text-sm"
-            />
-          )}
-        </div>
-
         {isEditMode && (
           <div className="rounded-card bg-white p-4">
             <label className="flex items-center gap-2 font-body text-sm font-medium text-ink">
@@ -547,30 +506,6 @@ export default function AdminProductForm() {
 
         <ImageManager images={images} onChange={setImages} uploadUrl="/admin/products/upload-image" />
 
-
-        <div>
-          <label className="mb-1 block font-body text-xs font-semibold text-ink/60">
-            Show in collections (homepage rails)
-          </label>
-          <div className="flex flex-wrap gap-3">
-            {collections.map((c) => (
-              <label key={c.id} className="flex items-center gap-1.5 font-body text-sm text-ink">
-                <input
-                  type="checkbox"
-                  checked={selectedCollections.includes(c.id)}
-                  onChange={(e) =>
-                    setSelectedCollections(
-                      e.target.checked
-                        ? [...selectedCollections, c.id]
-                        : selectedCollections.filter((cid) => cid !== c.id)
-                    )
-                  }
-                />
-                {c.name}
-              </label>
-            ))}
-          </div>
-        </div>
 
         {message && (
           <p

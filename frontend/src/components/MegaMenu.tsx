@@ -1,62 +1,68 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { X } from "lucide-react";
 import { api } from "../lib/api";
-import { Category, Collection } from "../lib/types";
+import { Category } from "../lib/types";
+import CategoryTileGrid, { CategoryTileGridSkeleton } from "./CategoryTileGrid";
 
-export default function MegaMenu({ onClose }: { onClose: () => void }) {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [collections, setCollections] = useState<Collection[]>([]);
+interface MegaMenuProps {
+  /** Desktop only: viewport y where the panel starts (the header's bottom edge). */
+  top: number;
+  onClose: () => void;
+}
+
+/**
+ * "All categories" panel. Desktop: a dropdown under the header. Phone: a
+ * full-screen sheet. Closes on Escape, on a tile tap, on a click outside
+ * (desktop) and on route change (handled by StickyTopNav).
+ */
+export default function MegaMenu({ top, onClose }: MegaMenuProps) {
+  const [categories, setCategories] = useState<Category[] | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    api.get<Category[]>("/categories").then((res) => setCategories(res.data));
-    api.get<Collection[]>("/collections").then((res) => setCollections(res.data));
+    api
+      .get<Category[]>("/categories")
+      .then((res) => setCategories(res.data || []))
+      .catch(() => setFailed(true));
+  }, []);
 
-    const onEscape = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onEscape);
-    return () => document.removeEventListener("keydown", onEscape);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
   return (
     <>
-      {/* click-outside catcher */}
-      <div className="fixed inset-0 z-30" onClick={onClose} />
-      <div className="absolute left-0 right-0 top-full z-40 border-t border-border bg-white shadow-xl">
-        <div className="mx-auto grid max-w-6xl grid-cols-2 gap-8 px-6 py-8 md:grid-cols-4">
-          <div>
-            <p className="mb-3 font-body text-xs font-bold uppercase tracking-wide text-muted">
-              Shop by Category
-            </p>
-            <div className="space-y-2">
-              {categories.map((c) => (
-                <Link
-                  key={c.id}
-                  to={`/category/${c.slug}`}
-                  onClick={onClose}
-                  className="block font-body text-sm text-ink hover:text-pink"
-                >
-                  {c.name}
-                </Link>
-              ))}
-            </div>
-          </div>
-
-          <div className="col-span-2 md:col-span-3">
-            <p className="mb-3 font-body text-xs font-bold uppercase tracking-wide text-muted">
-              Curated Collections
-            </p>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {collections.map((c) => (
-                <Link
-                  key={c.id}
-                  to={`/collection/${c.slug}`}
-                  onClick={onClose}
-                  className="rounded-card bg-pink px-4 py-6 text-center font-body text-sm font-bold text-white transition-transform hover:scale-[1.02]"
-                >
-                  {c.name}
-                </Link>
-              ))}
-            </div>
-          </div>
+      <div className="fixed inset-0 z-30 hidden md:block" onClick={onClose} aria-hidden="true" />
+      <div
+        id="all-categories-menu"
+        role="region"
+        aria-label="All categories"
+        style={{ ["--menu-top" as string]: `${top}px` }}
+        className="fixed inset-0 z-[60] flex flex-col md:z-40 overflow-y-auto bg-white md:inset-x-0 md:bottom-auto md:top-[var(--menu-top)] md:max-h-[75vh] md:border-b md:border-brand-line md:shadow-xl"
+      >
+        <div className="flex items-center justify-between border-b border-brand-line px-4 py-3 md:mx-auto md:w-full md:max-w-6xl md:border-0 md:px-6 md:pt-5">
+          <h2 className="font-display text-base font-bold text-brand-ink">All categories</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close categories"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-brand-ink hover:bg-black/5 md:hidden"
+          >
+            <X size={20} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="p-4 md:mx-auto md:w-full md:max-w-6xl md:px-6 md:pb-6">
+          {failed ? (
+            <p className="font-body text-sm text-muted">Categories could not be loaded. Please try again.</p>
+          ) : categories === null ? (
+            <CategoryTileGridSkeleton />
+          ) : (
+            <CategoryTileGrid categories={categories} onNavigate={onClose} />
+          )}
         </div>
       </div>
     </>

@@ -71,7 +71,7 @@ def admin(fake_db):
 def test_admin_products_export_csv_runs_the_export_endpoint(client, admin):
     admin.seed("products", {"id": "p1", "title": "Tomatoes 500 g", "slug": "tomatoes-500g", "mrp": 1999,
                             "sale_price": 1499, "stock_total": 10, "stock_remaining": 9,
-                            "is_flash_deal": False, "dispatch_hours": 24, "categories": {"slug": "vegetables"}})
+                            "dispatch_hours": 24, "categories": {"slug": "vegetables"}})
     r = client.get("/api/admin/products/export.csv", headers=bearer("tok-admin"))
     assert r.status_code == 200, r.text
     assert r.headers["content-type"].startswith("text/csv")

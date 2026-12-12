@@ -22,7 +22,7 @@ import { PendingActionProvider } from "../src/context/PendingActionContext";
 // One sellable pack = one product row. "Tomatoes 1 kg" would be a separate row.
 const productRow = {
   id: "p1", title: "Tomatoes", slug: "tomatoes-500-g", description: "", mrp: 60, sale_price: 49, stock_total: 20, stock_remaining: 10, stock_ratio: 0.5,
-  dispatch_hours: 4, is_flash_deal: false, flash_deal_ends_at: null, seller_id: "s1", shipping_charge: 0,
+  dispatch_hours: 4, seller_id: "s1", shipping_charge: 0,
   unit_label: "pack", pack_size: "500 g",
   product_images: [{ url: "http://img/1.jpg", is_primary: true, sort_order: 0 }],
   categories: { slug: "vegetables", name: "Vegetables" },

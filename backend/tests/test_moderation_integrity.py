@@ -6,7 +6,7 @@ Tests for the approval & moderation integrity work:
   moderation_decide_change_request() DB function)
 - seller.py's request_product_edit / delete_my_product
 - admin_sellers.py's approve/reject/request-revision endpoints
-- products.py / collections.py public visibility filtering
+- products.py public visibility filtering
 
 Where a test needs to verify a DB-level guarantee (row locking, an atomic
 transaction, an actual stale-version check) that only really exists inside
@@ -472,7 +472,7 @@ class TestAdminModerationEndpoints:
 
 
 # ============================================================================
-# products.py / collections.py — public visibility
+# products.py — public visibility
 # ============================================================================
 
 class TestPublicVisibility:
@@ -513,33 +513,3 @@ class TestPublicVisibility:
         assert ("is_active", True) in eq_calls
         is_calls = [c.args for c in products_mock.is_.call_args_list]
         assert ("deleted_at", "null") in is_calls
-
-
-class TestCollectionVisibility:
-    def test_collection_products_filters_embedded_product_moderation_state(self, mock_supabase):
-        """SECURITY REGRESSION GUARD: this endpoint used to embed
-        `products(*)` with no filter on the embedded row's own
-        is_active/approval_status/deleted_at at all."""
-        collections_mock = chainable_mock(MagicMock(data={"id": "coll-1"}))
-        collection_products_mock = chainable_mock(MagicMock(data=[]))
-        route_tables(mock_supabase, {
-            "collections": collections_mock,
-            "collection_products": collection_products_mock,
-        })
-
-        from app.main import app
-        from fastapi.testclient import TestClient
-        client = TestClient(app)
-        resp = client.get("/api/collections/some-collection/products")
-        assert resp.status_code == 200
-
-        eq_calls = [c.args for c in collection_products_mock.eq.call_args_list]
-        assert ("products.is_active", True) in eq_calls
-        assert ("products.approval_status", "approved") in eq_calls
-        is_calls = [c.args for c in collection_products_mock.is_.call_args_list]
-        assert ("products.deleted_at", "null") in is_calls
-
-        # select string must use !inner or the filters above are silently
-        # ignored by PostgREST against a plain left-embed.
-        select_call = collection_products_mock.select.call_args
-        assert "products!inner" in select_call.args[0]

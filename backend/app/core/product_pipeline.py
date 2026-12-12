@@ -20,13 +20,12 @@ from app.core.supabase_client import get_supabase
 
 
 class ReferenceData:
-    """Lazily loaded categories / collections, cached for the lifetime of one
-    request or one CSV import (so a 200-row file does not re-query them 200 times)."""
+    """Lazily loaded categories, cached for the lifetime of one request or one
+    CSV import (so a 200-row file does not re-query them 200 times)."""
 
     def __init__(self, sb: Any | None = None):
         self._sb = sb
         self._categories: list[dict] | None = None
-        self._collection_ids: set[str] | None = None
 
     @property
     def sb(self):
@@ -38,7 +37,7 @@ class ReferenceData:
     @property
     def categories(self) -> list[dict]:
         if self._categories is None:
-            self._categories = self.sb.table("categories").select("id, name, slug, parent_id").execute().data or []
+            self._categories = self.sb.table("categories").select("id, name, slug").execute().data or []
         return self._categories
 
     def resolve_category(self, text: str) -> tuple[dict | None, str | None]:
@@ -59,21 +58,11 @@ class ReferenceData:
             return fuzzy[0], None
         return None, f"unknown category '{needle}' — use the name or slug of an existing category"
 
-    # ---- collections ----------------------------------------------------
-    def _existing_collection_ids(self, ids: list[str]) -> set[str]:
-        rows = self.sb.table("collections").select("id").in_("id", ids).execute().data or []
-        return {r["id"] for r in rows}
-
     # ---- database-backed validation ---------------------------------------
     def check_references(self, product: CanonicalProduct) -> list[FieldError]:
         errors: list[FieldError] = []
         if product.category_id and not any(c["id"] == product.category_id for c in self.categories):
             errors.append(FieldError("category", "category does not exist", product.category_id))
-        if product.collection_ids:
-            found = self._existing_collection_ids(product.collection_ids)
-            for cid in product.collection_ids:
-                if cid not in found:
-                    errors.append(FieldError("collection_ids", f"collection {cid} does not exist", cid))
         return errors
 
 

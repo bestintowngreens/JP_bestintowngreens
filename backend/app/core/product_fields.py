@@ -130,8 +130,7 @@ def validate_product_images(urls) -> None:
 # safely spread into a `.insert()` / `.update()` call against it.
 #
 # Deliberately excludes anything that actually lives in a *related* table —
-# image_urls (-> product_images), collection_ids (-> collection_products).
-# Those always need their own dedicated write path. Spreading them into a raw products insert/update fails at
+# image_urls (-> product_images). Those always need their own dedicated write path. Spreading them into a raw products insert/update fails at
 # the DB level (no such column) — which is exactly what used to happen
 # in the seller product-submission path before this constant existed.
 PRODUCT_TABLE_FIELDS = {
@@ -149,8 +148,6 @@ PRODUCT_TABLE_FIELDS = {
     # admin.py's PATCH /products/{id}, which reads it from its own
     # ProductUpdate model rather than this allowlist.
     "dispatch_hours",
-    "is_flash_deal",
-    "flash_deal_ends_at",
     "brand",
     "unit_label",
     "pack_size",
@@ -165,7 +162,7 @@ PRODUCT_TABLE_FIELDS = {
 
 # Keys that may appear in a seller's or admin's submitted payload but must
 # be written to a related table instead of spread onto `products` directly.
-RELATED_TABLE_FIELDS = {"image_urls", "collection_ids"}
+RELATED_TABLE_FIELDS = {"image_urls"}
 
 
 def apply_image_urls(product_id: str, image_urls: list[str]) -> None:
@@ -187,17 +184,3 @@ def apply_image_urls(product_id: str, image_urls: list[str]) -> None:
         ).execute()
 
 
-def apply_collections(product_id: str, collection_ids: list[str]) -> None:
-    """Replace which homepage rails (collections) a product appears on.
-
-    Wipe-and-reinsert is safe here: collection_products rows carry no
-    identity anything else references, they
-    only ever get read back as a join.
-    """
-    sb = get_supabase()
-    sb.table("collection_products").delete().eq("product_id", product_id).execute()
-    if collection_ids:
-        unique_ids = list(dict.fromkeys(collection_ids))
-        sb.table("collection_products").insert(
-            [{"collection_id": cid, "product_id": product_id, "sort_order": 0} for cid in unique_ids]
-        ).execute()

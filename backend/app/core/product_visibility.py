@@ -12,12 +12,12 @@ Rule: is_active = true AND approval_status = 'approved' AND deleted_at is null.
 
 BUGFIX: `deleted_at` (added by supabase/migrations/006_moderation_integrity.sql
 to give "this product was deleted" its own unambiguous signal, separate from
-approval_status) was never added here, even though collections.py's embedded
-product filter already checks it. In practice a soft-deleted product also
+approval_status) was never added here, even though the embedded product
+filter in the old collection-rail endpoint already checked it. In practice a soft-deleted product also
 gets is_active=false (see seller.py's delete_my_product), so this was masked
 for the ordinary delete path — but any future or admin-side path that sets
 deleted_at without also flipping is_active would leak a "deleted" product
-through list/search/PDP. This closes that gap and matches collections.py.
+through list/search/PDP. This closes that gap.
 """
 
 PUBLIC_APPROVAL_STATUS = "approved"
