@@ -1255,7 +1255,14 @@ def add_delivery_area(payload: DeliveryAreaIn):
     sb = get_supabase()
     existing = sb.table("serviceable_pincodes").select("pincode").eq("pincode", pincode).execute()
     if existing.data:
-        raise HTTPException(409, f"PIN code {pincode} is already in the list")
+        # Already saved: merge the new localities into the existing list, so
+        # nothing already saved is lost and no name is repeated. The on/paused
+        # state is left as it is.
+        current = sb.table("serviceable_pincodes").select("area_name").eq("pincode", pincode).maybe_single().execute()
+        saved_names = (current.data or {}).get("area_name") or ""
+        merged = _normalize_areas(f"{saved_names}, {area_name}")
+        upd = sb.table("serviceable_pincodes").update({"area_name": merged, "city": city}).eq("pincode", pincode).execute()
+        return upd.data[0] if upd.data else {"pincode": pincode}
     res = (
         sb.table("serviceable_pincodes")
         .insert({"pincode": pincode, "area_name": area_name, "city": city, "is_active": payload.is_active})

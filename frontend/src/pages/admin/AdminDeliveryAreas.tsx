@@ -84,7 +84,8 @@ export default function AdminDeliveryAreas() {
         city: city.trim(),
         is_active: true,
       });
-      toast.success(`Added PIN ${pincode.trim()}`);
+      const existed = areas.some((a) => a.pincode === pincode.trim());
+      toast.success(existed ? `Updated PIN ${pincode.trim()}` : `Added PIN ${pincode.trim()}`);
       setPincode("");
       setAreaName("");
       setCity("");
@@ -197,15 +198,22 @@ export default function AdminDeliveryAreas() {
                   <td className="px-4 py-2 text-ink">{a.area_name}</td>
                   <td className="px-4 py-2 text-gray-500">{a.city}</td>
                   <td className="px-4 py-2">
-                    <button
-                      onClick={() => toggle(a)}
-                      disabled={busyPin === a.pincode}
-                      className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                        a.is_active ? "bg-brand-green/15 text-brand-green" : "bg-gray-50 text-gray-500"
-                      } disabled:opacity-60`}
-                    >
-                      {a.is_active ? "Delivering" : "Paused"}
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                          a.is_active ? "bg-brand-green/15 text-brand-green" : "bg-gray-50 text-gray-500"
+                        }`}
+                      >
+                        {a.is_active ? "Delivering" : "Paused"}
+                      </span>
+                      <button
+                        onClick={() => toggle(a)}
+                        disabled={busyPin === a.pincode}
+                        className="rounded-lg border border-border px-3 py-1 text-xs font-semibold text-ink hover:bg-gray-50 disabled:opacity-60"
+                      >
+                        {busyPin === a.pincode ? "Saving…" : a.is_active ? "Pause" : "Resume"}
+                      </button>
+                    </div>
                   </td>
                   <td className="px-4 py-2 text-right">
                     <button
