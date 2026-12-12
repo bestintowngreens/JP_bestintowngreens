@@ -94,6 +94,9 @@ COLUMNS: tuple[ColumnSpec, ...] = (
     ColumnSpec("slug", "text", False,
                "URL slug. Lower-cased and reduced to a-z, 0-9 and single hyphens. Must be unique across all products.",
                "tomatoes-500g", default="generated from title"),
+    ColumnSpec("sku", "text", False,
+               "Your own stock code for this exact pack (e.g. VEG-ONION-1KG). Letters, digits, '-' and '_' only, max 40 characters, unique across all products. Stored upper-case. Leave blank if you don't track SKUs.",
+               "VEG-ONION-1KG"),
     ColumnSpec("mrp", "decimal", True, f"Maximum retail price in INR. > 0, ≤ {MONEY_MAX}, at most 2 decimals.", "60"),
     ColumnSpec("sale_price", "decimal", True, "Selling price in INR for this pack. > 0 and ≤ mrp.", "45"),
     ColumnSpec("is_returnable", "boolean", False, "Whether this product accepts standard returns. Food is normally not returnable.", "false",
@@ -138,6 +141,7 @@ class CanonicalProduct:
     # identity
     title: str = ""
     slug: str = ""
+    sku: str | None = None
     description: str | None = None
     category_id: str | None = None
     brand: str | None = None

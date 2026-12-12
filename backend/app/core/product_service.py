@@ -77,6 +77,7 @@ def _product_row(p: CanonicalProduct, actor: ActorContext) -> dict[str, Any]:
     return {
         "title": p.title,
         "slug": p.slug,
+        "sku": p.sku,
         "description": p.description,
         "category_id": p.category_id,
         "brand": p.brand,
@@ -132,6 +133,8 @@ def create_product(product: CanonicalProduct, actor: ActorContext, *, sb: Any | 
     # Friendly duplicate-slug message; the UNIQUE(slug) constraint remains the real guard.
     if (sb.table("products").select("id").eq("slug", product.slug).execute().data or []):
         raise ProductInputError([FieldError("slug", f"slug '{product.slug}' is already in use", product.slug)])
+    if product.sku and (sb.table("products").select("id").eq("sku", product.sku).execute().data or []):
+        raise ProductInputError([FieldError("sku", f"sku '{product.sku}' is already used by another product", product.sku)])
 
     try:
         inserted = sb.table("products").insert(row).execute()

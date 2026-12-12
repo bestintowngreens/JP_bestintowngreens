@@ -87,6 +87,9 @@ def build_template_csv() -> str:
     """The single official template: canonical headers in canonical order plus two
     example rows. Served identically to admins and sellers."""
     first = {c.name: c.example for c in COLUMNS}
+    # SKUs must be unique, and the template is imported more than once in tests
+    # and by admins/sellers, so the example row leaves the sku blank.
+    first["sku"] = ""
     rows = [list(CSV_HEADERS), [first[h] for h in CSV_HEADERS], [_SECOND_EXAMPLE.get(h, "") for h in CSV_HEADERS]]
     return _write_csv(rows)
 
@@ -123,6 +126,7 @@ def export_products_csv() -> str:
             "pack_size": p.get("pack_size"),
             "country_of_origin": p.get("country_of_origin"),
             "slug": p.get("slug"),
+            "sku": p.get("sku"),
             "mrp": _fmt_number(p.get("mrp")),
             "sale_price": _fmt_number(p.get("sale_price")),
             "is_returnable": _fmt_bool(p.get("is_returnable")),

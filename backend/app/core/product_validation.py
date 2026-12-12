@@ -10,9 +10,12 @@ numbers as creation (there is exactly one implementation of each rule).
 """
 from __future__ import annotations
 
+import re
 from decimal import Decimal
 from typing import Any
 from urllib.parse import urlparse
+
+_SKU_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,40}")
 
 from app.core.product_schema import (
     MAX_DESCRIPTION_LENGTH,
@@ -161,6 +164,8 @@ def validate_product(product: CanonicalProduct, actor: ActorContext, refs: Any |
 
     # text
     errors += check_text("title", product.title, MAX_TITLE_LENGTH)
+    if product.sku is not None and not _SKU_PATTERN.fullmatch(product.sku):
+        errors.append(FieldError("sku", "sku can only use letters, digits, '-' and '_' (max 40 characters)", product.sku))
     if len(product.slug) > MAX_SLUG_LENGTH:
         errors.append(FieldError("slug", f"slug is too long (max {MAX_SLUG_LENGTH} characters)", product.slug))
     errors += check_text("description", product.description, MAX_DESCRIPTION_LENGTH)

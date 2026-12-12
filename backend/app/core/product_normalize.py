@@ -275,6 +275,10 @@ def normalize(mapped: Mapping[str, Any], refs: Any | None = None) -> tuple[Canon
     slug_source = take(parse_line, "slug") or p.title
     p.slug = slugify(slug_source) if slug_source else ""
 
+    # sku: optional, typed by the admin/seller, stored upper-case
+    raw_sku = take(parse_line, "sku")
+    p.sku = raw_sku.strip().upper() if raw_sku and raw_sku.strip() else None
+
     # money (per pack)
     p.mrp = take(parse_decimal, "mrp")
     p.sale_price = take(parse_decimal, "sale_price")
