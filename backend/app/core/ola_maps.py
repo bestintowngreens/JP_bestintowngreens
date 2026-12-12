@@ -68,3 +68,12 @@ def reverse_geocode(lat: float, lng: float) -> dict:
     if not results:
         raise OlaMapsError("No address found for this spot. Please drop the pin closer to the address.")
     return _normalise(results[0]) | {"lat": lat, "lng": lng}
+
+
+def lookup_pincode(pin: str) -> dict:
+    """PIN code to district, state and city, using only Ola hits whose postal code matches."""
+    hits = search_places(f"{pin}, India")
+    match = next((h for h in hits if h["pincode"] == pin), None)
+    if not match:
+        return {}
+    return {"city": match["city"], "district": match["district"], "state": match["state"]}

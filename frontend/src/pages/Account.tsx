@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import MapPinPicker from "../components/MapPinPicker";
+import OlaMapView from "../components/OlaMapView";
 import { getPreciseLocation } from "../lib/preciseLocation";
 import { reverseGeocode } from "../lib/reverseGeocode";
 import { Link, useNavigate } from "react-router-dom";
@@ -703,18 +704,7 @@ export default function Account() {
                   Landmark: {addr.landmark}
                 </p>
               )}
-              {addr.lat && addr.lng && (
-                <a
-                  href={`https://www.google.com/maps/search/?api=1&query=${addr.lat},${addr.lng}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-1 inline-flex items-center gap-1 font-body text-[10px] text-pink hover:underline"
-                >
-                  <MapPin size={10} />
-                  View on map
-                  <ExternalLink size={8} />
-                </a>
-              )}
+              {addr.lat && addr.lng && <OlaMapView lat={addr.lat} lng={addr.lng} />}
 
               <div className="mt-3 flex flex-wrap gap-2">
                 {!addr.is_default && (

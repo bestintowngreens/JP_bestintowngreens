@@ -41,28 +41,12 @@ export interface PincodeLookupResult {
  */
 export async function lookupPincodeDetails(pincode: string): Promise<PincodeLookupResult | null> {
   if (!/^\d{6}$/.test(pincode)) return null;
-
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
-
-    const res = await fetch(`https://api.postalpincode.in/pincode/${pincode}`, {
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
-
-    if (!res.ok) return null;
-    const data = await res.json();
-
-    const postOffice = data?.[0]?.PostOffice?.[0];
-    if (!postOffice) return null;
-
-    return {
-      district: postOffice.District || "",
-      state: postOffice.State || "",
-      city: postOffice.Name || "",
-    };
+    const { api } = await import("./api");
+    const { data } = await api.get<Partial<PincodeLookupResult>>("/delivery-areas/geo/pincode", { params: { pin: pincode } });
+    if (!data || !data.city) return null;
+    return { district: data.district || "", state: data.state || "", city: data.city || "" };
   } catch {
-    return null; // network error, timeout, or malformed response — degrade gracefully
+    return null; // maps unavailable or no match: the customer types the details manually
   }
 }

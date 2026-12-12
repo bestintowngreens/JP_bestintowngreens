@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
+import maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
 import { Loader2, X } from "lucide-react";
+import { olaStyleUrl, OLA_ATTRIBUTION, OLA_MAP_SETUP_MESSAGE } from "../lib/olaMap";
 
 interface MapPinPickerProps {
   isOpen: boolean;
@@ -18,51 +19,41 @@ export default function MapPinPicker({ isOpen, start, accuracy, onClose, onConfi
   const containerRef = useRef<HTMLDivElement>(null);
   const pointRef = useRef<{ lat: number; lng: number }>(start ?? DEFAULT_CENTRE);
   const [saving, setSaving] = useState(false);
+  const styleUrl = olaStyleUrl();
 
   useEffect(() => {
-    if (!isOpen || !containerRef.current) return;
+    if (!isOpen || !containerRef.current || !styleUrl) return;
     const first = start ?? DEFAULT_CENTRE;
     pointRef.current = first;
 
-    const map = L.map(containerRef.current).setView([first.lat, first.lng], start ? 17 : 13);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(map);
-
-    // A plain styled pin, so the marker shows without loading Leaflet's image files.
-    const icon = L.divIcon({
-      className: "",
-      html: '<div style="width:22px;height:22px;border-radius:50%;background:#0C831F;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)"></div>',
-      iconSize: [22, 22],
-      iconAnchor: [11, 11],
+    const map = new maplibregl.Map({
+      container: containerRef.current,
+      style: styleUrl,
+      center: [first.lng, first.lat],
+      zoom: start ? 17 : 13,
+      attributionControl: { compact: true },
     });
-    const marker = L.marker([first.lat, first.lng], { draggable: true, icon }).addTo(map);
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
 
-    let circle: L.Circle | null = null;
-    if (start && accuracy) {
-      circle = L.circle([first.lat, first.lng], { radius: accuracy, color: "#0C831F", weight: 1, fillOpacity: 0.1 }).addTo(map);
-    }
-
-    const place = (lat: number, lng: number) => {
-      pointRef.current = { lat, lng };
-      marker.setLatLng([lat, lng]);
-      circle?.setLatLng([lat, lng]);
-    };
+    const el = document.createElement("div");
+    el.style.cssText =
+      "width:22px;height:22px;border-radius:50%;background:#0C831F;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)";
+    const marker = new maplibregl.Marker({ element: el, draggable: true }).setLngLat([first.lng, first.lat]).addTo(map);
 
     marker.on("dragend", () => {
-      const p = marker.getLatLng();
-      place(p.lat, p.lng);
+      const p = marker.getLngLat();
+      pointRef.current = { lat: p.lat, lng: p.lng };
     });
-    map.on("click", (e: L.LeafletMouseEvent) => place(e.latlng.lat, e.latlng.lng));
-
-    // Let the modal finish opening before Leaflet measures its container.
-    setTimeout(() => map.invalidateSize(), 150);
+    map.on("click", (e) => {
+      pointRef.current = { lat: e.lngLat.lat, lng: e.lngLat.lng };
+      marker.setLngLat(e.lngLat);
+    });
 
     return () => {
+      marker.remove();
       map.remove();
     };
-  }, [isOpen, start, accuracy]);
+  }, [isOpen, start, styleUrl]);
 
   if (!isOpen) return null;
 
@@ -85,18 +76,25 @@ export default function MapPinPicker({ isOpen, start, accuracy, onClose, onConfi
       </div>
       <p className="px-4 py-2 font-body text-xs text-gray-500">
         Drag the green pin to your exact entrance, or tap the map. Then confirm.
+        {accuracy ? ` GPS accuracy about ${Math.round(accuracy)} m.` : ""}
       </p>
-      <div ref={containerRef} className="min-h-0 flex-1" />
+      {styleUrl ? (
+        <div ref={containerRef} className="min-h-0 flex-1" />
+      ) : (
+        <div className="flex flex-1 items-center justify-center p-6 text-center font-body text-sm text-gray-500">
+          {OLA_MAP_SETUP_MESSAGE}
+        </div>
+      )}
       <div className="border-t border-border p-4">
         <button
           onClick={confirm}
-          disabled={saving}
+          disabled={saving || !styleUrl}
           className="flex w-full items-center justify-center gap-2 rounded-lg bg-brand-green py-3 font-body text-sm font-semibold text-white disabled:opacity-60"
         >
           {saving && <Loader2 size={16} className="animate-spin" />}
           Confirm this spot
         </button>
-        <p className="mt-2 text-center font-body text-[10px] text-gray-400">Map data © OpenStreetMap contributors</p>
+        <p className="mt-2 text-center font-body text-[10px] text-gray-400">{OLA_ATTRIBUTION}</p>
       </div>
     </div>
   );

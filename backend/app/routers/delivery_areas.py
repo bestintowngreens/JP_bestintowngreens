@@ -1,8 +1,9 @@
+import re
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.core.service_area import locate, locate_detail
-from app.core.ola_maps import OlaMapsError, reverse_geocode, search_places
+from app.core.ola_maps import OlaMapsError, lookup_pincode, reverse_geocode, search_places
 from app.core.supabase_client import get_supabase
 
 router = APIRouter()
@@ -69,3 +70,14 @@ def geo_reverse(lat: float, lng: float):
         return reverse_geocode(lat, lng)
     except OlaMapsError as e:
         raise HTTPException(502, str(e))
+
+
+@router.get("/geo/pincode")
+def geo_pincode(pin: str):
+    """Fill district, state and city from a 6-digit PIN (Ola Maps)."""
+    if not re.fullmatch(r"\d{6}", pin or ""):
+        return {}
+    try:
+        return lookup_pincode(pin)
+    except OlaMapsError:
+        return {}
