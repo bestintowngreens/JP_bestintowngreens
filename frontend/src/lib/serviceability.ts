@@ -5,7 +5,7 @@
 const serviceablePincodes = (import.meta.env.VITE_SERVICEABLE_PINCODES || "")
   .split(",")
   .map((value: string) => value.trim())
-  .filter((value: string) => /^\\d{6}$/.test(value));
+  .filter((value: string) => /^\d{6}$/.test(value));
 
 export function isServiceablePincode(pincode: string): boolean {
   return serviceablePincodes.includes((pincode || "").trim());

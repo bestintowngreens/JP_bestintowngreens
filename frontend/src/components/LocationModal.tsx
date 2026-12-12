@@ -125,7 +125,7 @@ export default function LocationModal({ isOpen, onClose }: LocationModalProps) {
     const city = form.city.trim();
     const state = form.state.trim();
     const pincode = form.pincode.trim();
-    if (!city || !state || !/^\\d{6}$/.test(pincode)) return;
+    if (!city || !state || !/^\d{6}$/.test(pincode)) return;
     if (!hasServiceAreaConfiguration()) {
       setServiceabilityError("Delivery PIN codes are being configured. Please check back soon.");
       return;
@@ -289,7 +289,7 @@ export default function LocationModal({ isOpen, onClose }: LocationModalProps) {
           <button
             type="button"
             onClick={handleSave}
-            disabled={!form.city.trim() || !form.state.trim() || !/^\\d{6}$/.test(form.pincode)}
+            disabled={!form.city.trim() || !form.state.trim() || !/^\d{6}$/.test(form.pincode)}
             className="flex-1 rounded-full bg-pink py-2.5 font-body text-sm font-bold text-white hover:bg-pink/90 disabled:opacity-50"
           >
             Save Location
