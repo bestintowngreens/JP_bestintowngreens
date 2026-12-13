@@ -14,7 +14,7 @@ from shapely.ops import transform, unary_union
 BUFFER_M = 5000.0
 CACHE_SECONDS = 300
 _lock = threading.Lock()
-_cache = {"at": 0.0, "area": None, "localities": []}
+_cache = {"at": None, "area": None, "localities": []}
 
 
 def _projection(lat0: float, lng0: float):
@@ -43,12 +43,15 @@ def build_area(localities: list):
 
 def invalidate_cache() -> None:
     with _lock:
-        _cache["at"] = 0.0
+        _cache["at"] = None
 
 
 def _current(sb) -> dict:
     now = time.monotonic()
-    if now - _cache["at"] < CACHE_SECONDS:
+    # "at" is None until the first load. Comparing against 0.0 wrongly treated a
+    # freshly started server (small uptime) as already loaded, so it reported
+    # no service area.
+    if _cache["at"] is not None and now - _cache["at"] < CACHE_SECONDS:
         return _cache
     rows = (
         sb.table("delivery_localities")

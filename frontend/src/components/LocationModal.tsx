@@ -137,7 +137,7 @@ export default function LocationModal({ isOpen, onClose }: LocationModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 md:items-center md:p-4">
-      <div className="flex h-[90vh] max-h-[95vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white md:h-auto md:rounded-2xl">
+      <div className="flex h-[85vh] max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white md:h-auto md:rounded-2xl">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <h2 className="font-display text-base font-bold text-ink">Choose delivery location</h2>
           <button onClick={onClose} aria-label="Close" className="p-1 text-gray-400">
@@ -159,9 +159,8 @@ export default function LocationModal({ isOpen, onClose }: LocationModalProps) {
           <div ref={mapRef} className="h-56 w-full overflow-hidden rounded-lg md:h-72" />
 
           {message && <p className="font-body text-sm text-gray-600">{message}</p>}
-        </div>
 
-        <div className="shrink-0 border-t border-border bg-white p-4">
+          <div className="pt-1">
           <button
             type="button"
             onClick={() => acceptPoint(pointRef.current)}
@@ -172,6 +171,8 @@ export default function LocationModal({ isOpen, onClose }: LocationModalProps) {
             Confirm this location
           </button>
         </div>
+        </div>
+
       </div>
     </div>
   );
