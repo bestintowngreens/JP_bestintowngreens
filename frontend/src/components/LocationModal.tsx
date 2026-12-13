@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
-import { Loader2, Navigation, Search, X } from "lucide-react";
+import { Loader2, Navigation, X } from "lucide-react";
 import { api } from "../lib/api";
 import { friendlyError } from "../lib/errorMessage";
 import { COIMBATORE_CENTRE, createMap, pinIcon } from "../lib/leafletMap";
@@ -12,12 +12,6 @@ interface LocationModalProps {
 }
 
 interface Point {
-  lat: number;
-  lng: number;
-}
-
-interface PlaceResult {
-  label: string;
   lat: number;
   lng: number;
 }
@@ -39,9 +33,6 @@ export default function LocationModal({ isOpen, onClose }: LocationModalProps) {
   const markerRef = useRef<L.Marker | null>(null);
   const pointRef = useRef<Point>(COIMBATORE_CENTRE);
 
-  const [query, setQuery] = useState("");
-  const [places, setPlaces] = useState<PlaceResult[]>([]);
-  const [searching, setSearching] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -124,7 +115,7 @@ export default function LocationModal({ isOpen, onClose }: LocationModalProps) {
   const useCurrentLocation = () => {
     setMessage(null);
     if (!navigator.geolocation) {
-      setMessage("Your browser can't share location. Search for your area or pick a spot on the map.");
+      setMessage("Your browser can't share location. Drag the pin on the map to your door, then confirm.");
       return;
     }
     setBusy(true);
@@ -136,38 +127,17 @@ export default function LocationModal({ isOpen, onClose }: LocationModalProps) {
       },
       () => {
         setBusy(false);
-        setMessage("We couldn't get your location. Allow location access, or search for your area.");
+        setMessage("We couldn't get your location. Allow location access, or drag the pin on the map.");
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
-  };
-
-  // Search: moves the map and pin. The customer still confirms the spot.
-  const search = async () => {
-    const q = query.trim();
-    setMessage(null);
-    setPlaces([]);
-    if (q.length < 3) {
-      setMessage("Type at least 3 letters of your area.");
-      return;
-    }
-    setSearching(true);
-    try {
-      const { data } = await api.get<{ items: PlaceResult[] }>("/delivery-areas/geo/search", { params: { q } });
-      if (!data.items.length) setMessage("No place found. Try a nearby landmark or drop the pin on the map.");
-      setPlaces(data.items);
-    } catch (err) {
-      setMessage(friendlyError(err, "Search failed. Please try again."));
-    } finally {
-      setSearching(false);
-    }
   };
 
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 md:items-center md:p-4">
-      <div className="flex max-h-[95vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white md:rounded-2xl">
+      <div className="flex h-[90vh] max-h-[95vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white md:h-auto md:rounded-2xl">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <h2 className="font-display text-base font-bold text-ink">Choose delivery location</h2>
           <button onClick={onClose} aria-label="Close" className="p-1 text-gray-400">
@@ -175,7 +145,7 @@ export default function LocationModal({ isOpen, onClose }: LocationModalProps) {
           </button>
         </div>
 
-        <div className="space-y-3 p-4">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
           <button
             type="button"
             onClick={useCurrentLocation}
@@ -186,49 +156,12 @@ export default function LocationModal({ isOpen, onClose }: LocationModalProps) {
             Use my current location
           </button>
 
-          <div className="flex gap-2">
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && search()}
-              placeholder="Search your area"
-              className="flex-1 rounded-lg border border-border px-3 py-2 font-body text-sm outline-none focus:ring-2 focus:ring-pink/20"
-            />
-            <button
-              type="button"
-              onClick={search}
-              disabled={searching}
-              className="flex items-center gap-1 rounded-lg bg-brand-green px-3 py-2 font-body text-sm font-semibold text-white disabled:opacity-60"
-            >
-              <Search size={15} /> {searching ? "…" : "Find"}
-            </button>
-          </div>
-
-          {places.length > 0 && (
-            <div className="divide-y divide-border rounded-lg border border-border">
-              {places.map((p, i) => (
-                <button
-                  key={`${p.label}-${i}`}
-                  type="button"
-                  onClick={() => {
-                    movePin({ lat: p.lat, lng: p.lng });
-                    setPlaces([]);
-                    setMessage("Drag the pin to your door, then confirm.");
-                  }}
-                  className="block w-full px-3 py-2 text-left font-body text-sm text-ink hover:bg-panel"
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div ref={mapRef} className="h-64 w-full overflow-hidden rounded-lg" />
+          <div ref={mapRef} className="h-56 w-full overflow-hidden rounded-lg md:h-72" />
 
           {message && <p className="font-body text-sm text-gray-600">{message}</p>}
         </div>
 
-        <div className="border-t border-border p-4">
+        <div className="shrink-0 border-t border-border bg-white p-4">
           <button
             type="button"
             onClick={() => acceptPoint(pointRef.current)}
