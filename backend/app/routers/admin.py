@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 import csv
 import io
 from app.core.service_area import invalidate_cache
-from app.core.ola_maps import OlaMapsError, reverse_geocode, search_places
+from app.core.osm_geo import MapLookupError, reverse_geocode, search_places
 from app.core.supabase_client import get_supabase
 from app.core.roles import require_admin
 from app.core.order_state import assert_valid_transition, ORDER_STATUSES
@@ -1339,7 +1339,7 @@ def save_delivery_slots(payload: SlotCapacityIn):
 
 
 
-# ---- Delivery localities (locality-first; PIN comes from Ola) ----
+# ---- Delivery localities (locality-first; PIN comes from the map lookup) ----
 from typing import Optional
 
 
@@ -1377,7 +1377,7 @@ def list_localities():
 
 @router.get("/delivery-localities/search")
 def search_localities(name: str, city: str = "Coimbatore"):
-    """Ola's matches for a typed locality name. The admin picks one."""
+    """the map's matches for a typed locality name. The admin picks one."""
     name = (name or "").strip()
     if len(name) < 2 and not name.isdigit():
         return {"items": []}
@@ -1387,7 +1387,7 @@ def search_localities(name: str, city: str = "Coimbatore"):
             hits = [h for h in search_places(f"{name}, India") if h.get("pincode") == name]
         else:
             hits = search_places(f"{name}, {city}, Tamil Nadu, India")
-    except OlaMapsError as e:
+    except MapLookupError as e:
         raise HTTPException(502, str(e))
     items = [h for h in hits if "tamil nadu" in (h.get("state") or "").lower() or not h.get("state")]
     return {"items": items}
@@ -1400,7 +1400,7 @@ def reverse_spot(lat: float, lng: float):
         raise HTTPException(400, "Invalid coordinates")
     try:
         return reverse_geocode(lat, lng)
-    except OlaMapsError as e:
+    except MapLookupError as e:
         raise HTTPException(502, str(e))
 
 
@@ -1408,10 +1408,10 @@ def reverse_spot(lat: float, lng: float):
 def add_locality(payload: LocalityIn):
     row = _clean_locality(payload)
     sb = get_supabase()
-    # Never trust the browser's PIN: ask Ola what sits at these exact coordinates.
+    # Never trust the browser's PIN: ask the map what sits at these exact coordinates.
     try:
         spot = reverse_geocode(row["lat"], row["lng"])
-    except OlaMapsError as e:
+    except MapLookupError as e:
         raise HTTPException(502, str(e))
     ola_pin = (spot.get("pincode") or "").strip() or None
     if row["pincode"] and ola_pin and row["pincode"] != ola_pin:

@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import maplibregl from "maplibre-gl";
-import "maplibre-gl/dist/maplibre-gl.css";
-import { olaStyleUrl, OLA_ATTRIBUTION } from "../../lib/olaMap";
+import L from "leaflet";
 import { MapPin, Plus, Search, Trash2 } from "lucide-react";
 import ConfirmModal from "../../components/ConfirmModal";
 import { useToast } from "../../components/admin/Toast";
 import { adminApi } from "../../lib/adminApi";
 import { friendlyError } from "../../lib/errorMessage";
+import { COIMBATORE_CENTRE, createMap, pinIcon } from "../../lib/leafletMap";
 
 // Delivery is defined by localities. Find one by name or PIN, or click the map.
-// Ola supplies the exact spot and PIN. Each confirmed locality serves a 7 km radius.
+// The map lookup supplies the exact spot and PIN. Each confirmed locality
+// serves a 7 km radius.
 interface Locality {
   id: string;
   name: string;
@@ -30,32 +30,6 @@ interface Match {
 }
 
 const SERVICE_RADIUS_M = 7000;
-const START_CENTER: [number, number] = [76.9558, 11.0168];
-
-// A circle of the service radius around a point, as a polygon ring.
-function circleRing(lat: number, lng: number, radiusM: number, steps = 64): number[][] {
-  const ring: number[][] = [];
-  for (let i = 0; i <= steps; i++) {
-    const a = (i / steps) * 2 * Math.PI;
-    const dLat = (radiusM * Math.cos(a)) / 110574;
-    const dLng = (radiusM * Math.sin(a)) / (111320 * Math.cos((lat * Math.PI) / 180));
-    ring.push([lng + dLng, lat + dLat]);
-  }
-  return ring;
-}
-
-function areaCollection(list: Locality[]) {
-  return {
-    type: "FeatureCollection" as const,
-    features: list
-      .filter((l) => l.is_active)
-      .map((l) => ({
-        type: "Feature" as const,
-        properties: {},
-        geometry: { type: "Polygon" as const, coordinates: [circleRing(l.lat, l.lng, SERVICE_RADIUS_M)] },
-      })),
-  };
-}
 
 export default function AdminDeliveryAreas() {
   const toast = useToast();
@@ -73,27 +47,46 @@ export default function AdminDeliveryAreas() {
 
   // Map
   const mapRef = useRef<HTMLDivElement>(null);
-  const mapInst = useRef<maplibregl.Map | null>(null);
-  const markerRef = useRef<maplibregl.Marker | null>(null);
+  const mapInst = useRef<L.Map | null>(null);
+  const markerRef = useRef<L.Marker | null>(null);
+  const zonesRef = useRef<L.LayerGroup | null>(null);
   const itemsRef = useRef<Locality[]>([]);
-  const styleUrl = olaStyleUrl();
   const [spot, setSpot] = useState<{ lat: number; lng: number } | null>(null);
   const [spotName, setSpotName] = useState("");
   const [spotPin, setSpotPin] = useState("");
   const [spotLabel, setSpotLabel] = useState("");
   const [spotBusy, setSpotBusy] = useState(false);
 
+  // Draw a 7 km zone for each active locality.
+  const drawZones = () => {
+    const layer = zonesRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    itemsRef.current
+      .filter((l) => l.is_active)
+      .forEach((l) =>
+        L.circle([l.lat, l.lng], {
+          radius: SERVICE_RADIUS_M,
+          color: "#0C831F",
+          weight: 1.5,
+          fillColor: "#0C831F",
+          fillOpacity: 0.12,
+          interactive: false,
+        }).addTo(layer)
+      );
+  };
+
   const placeMarker = (lat: number, lng: number) => {
     const map = mapInst.current;
     if (!map) return;
     if (!markerRef.current) {
-      markerRef.current = new maplibregl.Marker({ color: "#0C831F" }).setLngLat([lng, lat]).addTo(map);
+      markerRef.current = L.marker([lat, lng], { icon: pinIcon() }).addTo(map);
     } else {
-      markerRef.current.setLngLat([lng, lat]);
+      markerRef.current.setLatLng([lat, lng]);
     }
   };
 
-  // Reads the address and PIN at a spot from Ola. Used by map clicks and finder picks.
+  // Reads the address and PIN at a spot. Used by map clicks and finder picks.
   const readSpot = async (lat: number, lng: number) => {
     setSpot({ lat, lng });
     setSpotBusy(true);
@@ -116,38 +109,29 @@ export default function AdminDeliveryAreas() {
 
   // Create the map once.
   useEffect(() => {
-    if (!styleUrl || !mapRef.current) return;
-    const map = new maplibregl.Map({
-      container: mapRef.current,
-      style: styleUrl,
-      center: START_CENTER,
-      zoom: 11,
-      attributionControl: { compact: true },
-    });
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+    if (!mapRef.current) return;
+    const map = createMap(mapRef.current, COIMBATORE_CENTRE, 11);
+    zonesRef.current = L.layerGroup().addTo(map);
     mapInst.current = map;
-    map.on("load", () => {
-      map.addSource("areas", { type: "geojson", data: areaCollection(itemsRef.current) });
-      map.addLayer({ id: "areas-fill", type: "fill", source: "areas", paint: { "fill-color": "#0C831F", "fill-opacity": 0.12 } });
-      map.addLayer({ id: "areas-line", type: "line", source: "areas", paint: { "line-color": "#0C831F", "line-width": 1.5 } });
+    map.on("click", (e: L.LeafletMouseEvent) => {
+      placeMarker(e.latlng.lat, e.latlng.lng);
+      readSpot(e.latlng.lat, e.latlng.lng);
     });
-    map.on("click", (e) => {
-      placeMarker(e.lngLat.lat, e.lngLat.lng);
-      readSpot(e.lngLat.lat, e.lngLat.lng);
-    });
+    drawZones();
     return () => {
       markerRef.current = null;
+      zonesRef.current = null;
       mapInst.current = null;
       map.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [styleUrl]);
+  }, []);
 
   // Redraw the 7 km zones whenever the locality list changes.
   useEffect(() => {
     itemsRef.current = items;
-    const src = mapInst.current?.getSource("areas") as maplibregl.GeoJSONSource | undefined;
-    src?.setData(areaCollection(items));
+    drawZones();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items]);
 
   const load = async () => {
@@ -182,7 +166,7 @@ export default function AdminDeliveryAreas() {
       });
       if (!data.items.length) setSearchError("No match in Tamil Nadu. Check the spelling or PIN.");
       setMatches(data.items);
-      if (data.items[0]) mapInst.current?.flyTo({ center: [data.items[0].lng, data.items[0].lat], zoom: 13 });
+      if (data.items[0]) mapInst.current?.flyTo([data.items[0].lat, data.items[0].lng], 13);
     } catch (err) {
       setSearchError(friendlyError(err, "Search failed. Please try again."));
     } finally {
@@ -192,7 +176,7 @@ export default function AdminDeliveryAreas() {
 
   // Pick a finder match: move the map there and read the spot so it can be confirmed.
   const pickMatch = (m: Match) => {
-    mapInst.current?.flyTo({ center: [m.lng, m.lat], zoom: 13 });
+    mapInst.current?.flyTo([m.lat, m.lng], 13);
     placeMarker(m.lat, m.lng);
     readSpot(m.lat, m.lng);
   };
@@ -326,13 +310,9 @@ export default function AdminDeliveryAreas() {
       <section className="rounded-xl border border-border bg-white p-4">
         <h2 className="mb-1 font-body text-sm font-semibold text-ink">Map</h2>
         <p className="mb-3 font-body text-xs text-gray-500">
-          Green zones show each active locality's 7 km delivery area. Click the map to pick a spot. Ola reads its PIN and suggests a name.
+          Green zones show each active locality's 7 km delivery area. Click the map to pick a spot, and the address and PIN fill in.
         </p>
-        {styleUrl ? (
-          <div ref={mapRef} className="h-80 w-full overflow-hidden rounded-lg" />
-        ) : (
-          <p className="font-body text-sm text-gray-500">The map isn't set up yet. Add VITE_OLA_MAPS_KEY to the frontend.</p>
-        )}
+        <div ref={mapRef} className="h-80 w-full overflow-hidden rounded-lg" />
         {spot && (
           <div className="mt-3 space-y-2">
             <p className="font-body text-xs text-gray-500">
@@ -356,7 +336,6 @@ export default function AdminDeliveryAreas() {
             </div>
           </div>
         )}
-        <p className="mt-2 font-body text-[10px] text-gray-400">{OLA_ATTRIBUTION}</p>
       </section>
 
       <section className="rounded-xl border border-border bg-white">

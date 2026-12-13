@@ -3,7 +3,7 @@ import re
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app.core.ola_maps import OlaMapsError, lookup_pincode, reverse_geocode, search_places
+from app.core.osm_geo import MapLookupError, lookup_pincode, reverse_geocode, search_places
 from app.core.service_area import locate, locate_detail
 from app.core.supabase_client import get_supabase
 
@@ -51,13 +51,13 @@ def locate_delivery_point(point: PointIn):
 
 @router.get("/geo/search")
 def geo_search(q: str):
-    """Address search for the location picker (Ola Maps, key kept on the server)."""
+    """Address search for the location picker (OpenStreetMap, key kept on the server)."""
     q = (q or "").strip()
     if len(q) < 3:
         return {"items": []}
     try:
         return {"items": search_places(q)}
-    except OlaMapsError as e:
+    except MapLookupError as e:
         raise HTTPException(502, str(e))
 
 
@@ -68,16 +68,16 @@ def geo_reverse(lat: float, lng: float):
         raise HTTPException(400, "Invalid coordinates")
     try:
         return reverse_geocode(lat, lng)
-    except OlaMapsError as e:
+    except MapLookupError as e:
         raise HTTPException(502, str(e))
 
 
 @router.get("/geo/pincode")
 def geo_pincode(pin: str):
-    """Fill district, state and city from a 6-digit PIN (Ola Maps)."""
+    """Fill district, state and city from a 6-digit PIN (OpenStreetMap)."""
     if not re.fullmatch(r"\d{6}", pin or ""):
         return {}
     try:
         return lookup_pincode(pin)
-    except OlaMapsError:
+    except MapLookupError:
         return {}

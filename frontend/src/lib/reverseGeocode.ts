@@ -8,7 +8,7 @@ export interface AddressFields {
   landmark: string;
 }
 
-// Address lookup through our backend (Ola Maps; the key stays on the server).
+// Address lookup through our backend (OpenStreetMap).
 export async function reverseGeocode(lat: number, lng: number): Promise<AddressFields> {
   const { api } = await import("./api");
   const { data } = await api.get<{ pincode: string; city: string; state: string; district: string; label: string }>(

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import MapPinPicker from "../components/MapPinPicker";
-import OlaMapView from "../components/OlaMapView";
+import SavedAddressMap from "../components/SavedAddressMap";
 import { getPreciseLocation } from "../lib/preciseLocation";
 import { reverseGeocode } from "../lib/reverseGeocode";
 import { Link, useNavigate } from "react-router-dom";
@@ -704,7 +704,7 @@ export default function Account() {
                   Landmark: {addr.landmark}
                 </p>
               )}
-              {addr.lat && addr.lng && <OlaMapView lat={addr.lat} lng={addr.lng} />}
+              {addr.lat && addr.lng && <SavedAddressMap lat={addr.lat} lng={addr.lng} />}
 
               <div className="mt-3 flex flex-wrap gap-2">
                 {!addr.is_default && (

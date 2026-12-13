@@ -1,6 +1,6 @@
 """Delivery coverage, defined by localities.
 
-Each active locality is a point from Ola Maps. Its coverage is a circle of
+Each active locality is a point from the map lookup. Its coverage is a circle of
 BUFFER_M metres around that point. The service area is the union of all active
 circles. A PIN code plays no part in deciding delivery.
 """
