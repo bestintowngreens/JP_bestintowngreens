@@ -570,6 +570,7 @@ def list_all_orders(page: int = Query(1, ge=1), page_size: int = Query(20, ge=1,
     res = (
         sb.table("orders")
         .select("*, order_items(*, products(seller_id)), addresses!address_id(full_name, phone, city, state)", count="exact")
+        .eq("payment_status", "paid")  # unpaid orders are hidden; none are accepted at launch
         .order("created_at", desc=True)
         .range(start, end)
         .execute()

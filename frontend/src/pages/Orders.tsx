@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Package, Truck, RotateCcw, ChevronDown, Loader2 } from "lucide-react";
 import { api } from "../lib/api";
-import ConfirmModal from "../components/ConfirmModal";
 import OrderStatusStepper from "../components/OrderStatusStepper";
 
 interface OrderItem {
@@ -43,8 +42,6 @@ interface Order {
   addresses: OrderAddress | null;
 }
 
-// Customers can cancel only before any item is packed.
-const CANCELLABLE = new Set(["pending", "paid"]);
 
 interface ReturnRequest {
   id: string;
@@ -75,8 +72,6 @@ export default function Orders() {
   const location = useLocation() as { state?: { justPlaced?: boolean } };
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [cancellingId, setCancellingId] = useState<string | null>(null);
-  const [cancelTarget, setCancelTarget] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [returnRequests, setReturnRequests] = useState<Record<string, ReturnRequest>>({});
   const [returnModalItem, setReturnModalItem] = useState<{ id: string; title: string } | null>(null);
@@ -92,20 +87,6 @@ export default function Orders() {
   };
 
   useEffect(load, []);
-
-  const handleCancel = async (orderId: string) => {
-    setCancelTarget(null);
-    setCancellingId(orderId);
-    setError(null);
-    try {
-      await api.post(`/orders/${orderId}/cancel`);
-      load();
-    } catch (err: any) {
-      setError(friendlyError(err, "Couldn't cancel this order."));
-    } finally {
-      setCancellingId(null);
-    }
-  };
 
   // F-2: an item only becomes "delivered" when the customer confirms receipt
   // (or the courier reports it) — sellers can't mark their own items delivered.
@@ -302,33 +283,13 @@ export default function Orders() {
                       </p>
                     </div>
                   )}
-
-                  {CANCELLABLE.has(o.status) && (
-                    <button
-                      onClick={() => setCancelTarget(o.id)}
-                      disabled={cancellingId === o.id}
-                      className="mt-4 border-t border-border pt-3 font-body text-xs font-semibold text-pink underline disabled:opacity-50"
-                    >
-                      {cancellingId === o.id ? "Cancelling..." : "Cancel order"}
-                    </button>
-                  )}
+                  <Link to={`/support?kind=cancel&order=${encodeURIComponent(o.order_number ?? "")}`} className="font-body text-xs font-semibold text-brand-green underline">Need to cancel? Contact support</Link>
                 </div>
               )}
             </div>
           );
         })}
       </div>
-
-      <ConfirmModal
-        isOpen={!!cancelTarget}
-        title="Cancel Order"
-        message="Are you sure you want to cancel this order? If it was already paid, a refund will be requested automatically."
-        confirmLabel="Cancel Order"
-        cancelLabel="Keep Order"
-        danger
-        onConfirm={() => cancelTarget && handleCancel(cancelTarget)}
-        onCancel={() => setCancelTarget(null)}
-      />
 
     </div>
   );

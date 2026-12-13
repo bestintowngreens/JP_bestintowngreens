@@ -1130,6 +1130,7 @@ def list_my_orders(user_id: str = Depends(get_current_user_id)):
             "addresses!address_id(full_name, phone, line1, line2, city, state, pincode)"
         )
         .eq("user_id", user_id)
+        .eq("payment_status", "paid")  # unpaid orders are not shown; none are accepted at launch
         .order("created_at", desc=True)
         .execute()
     )
@@ -1163,6 +1164,8 @@ def confirm_item_delivery(order_item_id: str, user_id: str = Depends(get_current
 
 @router.post("/{order_id}/cancel")
 def cancel_order(order_id: str, user_id: str = Depends(get_current_user_id)):
+    # Customers can no longer cancel in the app. They contact support instead.
+    raise HTTPException(400, "Orders can't be cancelled in the app. Please contact support to cancel this order.")
     sb = get_supabase()
     order = sb.table("orders").select("*, order_items(*)").eq("id", order_id).eq("user_id", user_id).maybe_single().execute()
     if not order or not order.data:

@@ -124,6 +124,8 @@ def submit_review(payload: ReviewIn, user_id: str = Depends(get_current_user_id)
         raise HTTPException(404, "Product not found")
 
     order_item_id = _has_paid_purchase(sb, user_id, payload.product_id)
+    if order_item_id is None:
+        raise HTTPException(403, "Only customers who have bought this product can review it.")
 
     row = {
         "product_id": payload.product_id,

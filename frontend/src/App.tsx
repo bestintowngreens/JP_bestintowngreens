@@ -27,6 +27,7 @@ import Orders from "./pages/Orders";
 import Search from "./pages/Search";
 import NotFound from "./pages/NotFound";
 import StaticInfoPage from "./pages/StaticInfoPage";
+import Support from "./pages/Support";
 import {
   termsContent,
   privacyContent,
@@ -47,6 +48,7 @@ import AdminCustomers from "./pages/admin/AdminCustomers";
 import AdminCustomerDetail from "./pages/admin/AdminCustomerDetail";
 import AdminCategories from "./pages/admin/AdminCategories";
 import AdminDeliveryAreas from "./pages/admin/AdminDeliveryAreas";
+import AdminSupport from "./pages/admin/AdminSupport";
 import AdminDeliverySlots from "./pages/admin/AdminDeliverySlots";
 import AdminLogin from "./pages/admin/AdminLogin";
 import Wishlist from "./pages/Wishlist";
@@ -121,6 +123,7 @@ function AdminRoutes() {
         <Route path="products/requests" element={<AdminProductRequests />} />
         <Route path="categories" element={<AdminCategories />} />
         <Route path="delivery-areas" element={<AdminDeliveryAreas />} />
+        <Route path="support" element={<AdminSupport />} />
         <Route path="delivery-slots" element={<AdminDeliverySlots />} />
         <Route path="products/new" element={<AdminProductForm />} />
         <Route path="products/:id/edit" element={<AdminProductForm />} />
@@ -215,6 +218,7 @@ function StorefrontShell() {
         <Route path="/returns" element={<StaticInfoPage {...returnsContent} />} />
         <Route path="/shipping" element={<StaticInfoPage {...shippingContent} />} />
         <Route path="/faqs" element={<StaticInfoPage {...faqsContent} />} />
+        <Route path="/support" element={<Support />} />
         <Route path="/about" element={<StaticInfoPage {...aboutContent} />} />
         <Route path="/terms" element={<StaticInfoPage {...termsContent} />} />
         <Route path="/privacy" element={<StaticInfoPage {...privacyContent} />} />
