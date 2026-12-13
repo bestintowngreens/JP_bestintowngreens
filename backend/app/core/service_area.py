@@ -11,7 +11,7 @@ import time
 from shapely.geometry import Point
 from shapely.ops import transform, unary_union
 
-BUFFER_M = 3000.0
+BUFFER_M = 7000.0
 CACHE_SECONDS = 300
 _lock = threading.Lock()
 _cache = {"at": 0.0, "area": None, "localities": []}

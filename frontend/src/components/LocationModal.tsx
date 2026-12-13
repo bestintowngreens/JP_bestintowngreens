@@ -113,7 +113,7 @@ export default function LocationModal({ isOpen, onClose }: LocationModalProps) {
   };
 
   // Location picker: GPS must fall inside a delivery service area (including its
-  // 3 km margin). Inside: a clear PIN we serve is used; otherwise the customer
+  // 7 km margin). Inside: a clear PIN we serve is used; otherwise the customer
   // picks from the nearest localities. Outside: the request is rejected.
   const useCurrentLocation = () => {
     if (!navigator.geolocation) {

@@ -10,8 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 import csv
 import io
 from app.core.service_area import invalidate_cache
-from app.core.ola_maps import search_places
-from app.core.ola_maps import OlaMapsError, reverse_geocode
+from app.core.ola_maps import OlaMapsError, reverse_geocode, search_places
 from app.core.supabase_client import get_supabase
 from app.core.roles import require_admin
 from app.core.order_state import assert_valid_transition, ORDER_STATUSES
@@ -1380,14 +1379,29 @@ def list_localities():
 def search_localities(name: str, city: str = "Coimbatore"):
     """Ola's matches for a typed locality name. The admin picks one."""
     name = (name or "").strip()
-    if len(name) < 2:
+    if len(name) < 2 and not name.isdigit():
         return {"items": []}
     try:
-        hits = search_places(f"{name}, {city}, Tamil Nadu, India")
+        if name.isdigit() and len(name) == 6:
+            # PIN search: keep only results whose postal code is exactly this PIN.
+            hits = [h for h in search_places(f"{name}, India") if h.get("pincode") == name]
+        else:
+            hits = search_places(f"{name}, {city}, Tamil Nadu, India")
     except OlaMapsError as e:
         raise HTTPException(502, str(e))
     items = [h for h in hits if "tamil nadu" in (h.get("state") or "").lower() or not h.get("state")]
     return {"items": items}
+
+
+@router.get("/delivery-localities/reverse")
+def reverse_spot(lat: float, lng: float):
+    """Admin map click: the address and PIN at a clicked spot."""
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        raise HTTPException(400, "Invalid coordinates")
+    try:
+        return reverse_geocode(lat, lng)
+    except OlaMapsError as e:
+        raise HTTPException(502, str(e))
 
 
 @router.post("/delivery-localities")
@@ -1403,11 +1417,11 @@ def add_locality(payload: LocalityIn):
     if row["pincode"] and ola_pin and row["pincode"] != ola_pin:
         raise HTTPException(
             400,
-            f"Ola places this spot in PIN {ola_pin}, not {row['pincode']}. Move the pin onto {row['name']} or correct the PIN.",
+            f"The map places this spot in PIN {ola_pin}, not {row['pincode']}. Move the pin onto {row['name']} or correct the PIN.",
         )
     row["pincode"] = row["pincode"] or ola_pin
     if not row["pincode"]:
-        raise HTTPException(400, "Ola couldn't find a PIN for this spot. Move the pin onto the address and try again.")
+        raise HTTPException(400, "The map couldn't find a PIN for this spot. Move the pin onto the address and try again.")
     try:
         res = sb.table("delivery_localities").insert(row).execute()
     except Exception as e:
