@@ -1,7 +1,22 @@
 import { createContext, useContext, useEffect, useState, ReactNode, useCallback } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "./AuthContext";
-import { isServiceablePincode, loadServiceablePincodes } from "../lib/serviceability";
+import { api } from "../lib/api";
+
+// Asks the backend whether a point is inside the service area.
+// true = inside, false = outside, null = could not check (network).
+async function pointServes(loc: DeliveryLocation): Promise<boolean | null> {
+  if (loc.lat == null || loc.lng == null) return false;
+  try {
+    const { data } = await api.post<{ serviceable: boolean }>("/delivery-areas/check", {
+      lat: loc.lat,
+      lng: loc.lng,
+    });
+    return !!data.serviceable;
+  } catch {
+    return null;
+  }
+}
 
 export interface DeliveryLocation {
   city: string;
@@ -36,7 +51,6 @@ export function LocationProvider({ children }: { children: ReactNode }) {
     const load = async () => {
       setLoading(true);
       try {
-        await loadServiceablePincodes();
         // 1. Fast path: localStorage
         const stored = localStorage.getItem(STORAGE_KEY);
         let parsed: DeliveryLocation | null = null;
@@ -59,7 +73,8 @@ export function LocationProvider({ children }: { children: ReactNode }) {
 
           if (profile?.delivery_location) {
             const serverLoc = profile.delivery_location as DeliveryLocation;
-            if (isServiceablePincode(serverLoc.pincode)) {
+            const ok = await pointServes(serverLoc);
+            if (ok !== false) {
               setLocationState(serverLoc);
               localStorage.setItem(STORAGE_KEY, JSON.stringify(serverLoc));
             } else {
@@ -71,11 +86,20 @@ export function LocationProvider({ children }: { children: ReactNode }) {
           }
         }
 
-        if (parsed && isServiceablePincode(parsed.pincode)) {
-          setLocationState(parsed);
+        if (parsed) {
+          const ok = await pointServes(parsed);
+          if (ok !== false) {
+            setLocationState(parsed);
+            // Signed in but no saved location on the profile yet: save this one.
+            if (isLoggedIn && user) {
+              await supabase.from("profiles").update({ delivery_location: parsed }).eq("id", user.id);
+            }
+          } else {
+            setLocationState(null);
+            localStorage.removeItem(STORAGE_KEY);
+          }
         } else {
           setLocationState(null);
-          localStorage.removeItem(STORAGE_KEY);
         }
       } finally {
         setLoading(false);
@@ -87,7 +111,8 @@ export function LocationProvider({ children }: { children: ReactNode }) {
 
   const setLocation = useCallback(
     async (loc: DeliveryLocation | null) => {
-      const accepted = loc && isServiceablePincode(loc.pincode) ? loc : null;
+      const ok = loc ? await pointServes(loc) : false;
+      const accepted = loc && ok === true ? loc : null;
       setLocationState(accepted);
       if (accepted) {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(accepted));

@@ -4,6 +4,7 @@ import { useNavigate, useLocation, Link } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 import { api } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
+import { useLocation as useDeliveryLocation } from "../context/LocationContext";
 import { usePendingActionExecutor } from "../hooks/usePendingActionExecutor";
 import { Store, Eye, EyeOff, Loader2, ShieldCheck, Smartphone, Mail } from "lucide-react";
 import PhoneInput, { isPhoneIncomplete } from "../components/PhoneInput";
@@ -17,6 +18,7 @@ const PHONE_LOGIN_ENABLED = false;
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { location: deliveryLocation } = useDeliveryLocation();
   const { refreshUser } = useAuth();
   const { executePendingAction } = usePendingActionExecutor();
 
@@ -234,6 +236,11 @@ export default function Login() {
       // trigger can copy it straight into profiles.full_name at signup —
       // see supabase/015_profile_creation_trigger.sql — instead of the
       // admin panel showing a blank name for every new signup.
+      if (!deliveryLocation) {
+        setError("Choose your delivery area first, using the location button at the top of the page. Then sign up.");
+        setLoading(false);
+        return;
+      }
       const { data, error: authError } = await supabase.auth.signUp({
         email,
         password,

@@ -11,7 +11,7 @@ import csv
 import io
 from app.core.service_area import invalidate_cache
 from app.core.ola_maps import search_places
-from app.core.ola_maps import OlaMapsError
+from app.core.ola_maps import OlaMapsError, reverse_geocode
 from app.core.supabase_client import get_supabase
 from app.core.roles import require_admin
 from app.core.order_state import assert_valid_transition, ORDER_STATUSES
@@ -1394,6 +1394,20 @@ def search_localities(name: str, city: str = "Coimbatore"):
 def add_locality(payload: LocalityIn):
     row = _clean_locality(payload)
     sb = get_supabase()
+    # Never trust the browser's PIN: ask Ola what sits at these exact coordinates.
+    try:
+        spot = reverse_geocode(row["lat"], row["lng"])
+    except OlaMapsError as e:
+        raise HTTPException(502, str(e))
+    ola_pin = (spot.get("pincode") or "").strip() or None
+    if row["pincode"] and ola_pin and row["pincode"] != ola_pin:
+        raise HTTPException(
+            400,
+            f"Ola places this spot in PIN {ola_pin}, not {row['pincode']}. Move the pin onto {row['name']} or correct the PIN.",
+        )
+    row["pincode"] = row["pincode"] or ola_pin
+    if not row["pincode"]:
+        raise HTTPException(400, "Ola couldn't find a PIN for this spot. Move the pin onto the address and try again.")
     try:
         res = sb.table("delivery_localities").insert(row).execute()
     except Exception as e:
