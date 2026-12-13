@@ -9,7 +9,7 @@ import { COIMBATORE_CENTRE, createMap, pinIcon } from "../../lib/leafletMap";
 
 // Delivery is defined by localities. Find one by name or PIN, or click the map.
 // The map lookup supplies the exact spot and PIN. Each confirmed locality
-// serves a 7 km radius.
+// serves a 5 km radius.
 interface Locality {
   id: string;
   name: string;
@@ -29,7 +29,7 @@ interface Match {
   lng: number;
 }
 
-const SERVICE_RADIUS_M = 7000;
+const SERVICE_RADIUS_M = 5000;
 
 export default function AdminDeliveryAreas() {
   const toast = useToast();
@@ -57,7 +57,7 @@ export default function AdminDeliveryAreas() {
   const [spotLabel, setSpotLabel] = useState("");
   const [spotBusy, setSpotBusy] = useState(false);
 
-  // Draw a 7 km zone for each active locality.
+  // Draw a 5 km zone for each active locality.
   const drawZones = () => {
     const layer = zonesRef.current;
     if (!layer) return;
@@ -127,7 +127,7 @@ export default function AdminDeliveryAreas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Redraw the 7 km zones whenever the locality list changes.
+  // Redraw the 5 km zones whenever the locality list changes.
   useEffect(() => {
     itemsRef.current = items;
     drawZones();
@@ -240,7 +240,7 @@ export default function AdminDeliveryAreas() {
       <div>
         <h1 className="font-display text-xl font-bold text-ink">Delivery areas</h1>
         <p className="font-body text-sm text-gray-500">
-          Find a locality by name or PIN, or click the map. Each confirmed locality delivers within 7 km.
+          Find a locality by name or PIN, or click the map. Each confirmed locality delivers within 5 km.
         </p>
       </div>
 
@@ -310,7 +310,7 @@ export default function AdminDeliveryAreas() {
       <section className="rounded-xl border border-border bg-white p-4">
         <h2 className="mb-1 font-body text-sm font-semibold text-ink">Map</h2>
         <p className="mb-3 font-body text-xs text-gray-500">
-          Green zones show each active locality's 7 km delivery area. Click the map to pick a spot, and the address and PIN fill in.
+          Green zones show each active locality's 5 km delivery area. Click the map to pick a spot, and the address and PIN fill in.
         </p>
         <div ref={mapRef} className="h-80 w-full overflow-hidden rounded-lg" />
         {spot && (
@@ -391,7 +391,7 @@ export default function AdminDeliveryAreas() {
       <ConfirmModal
         isOpen={!!removeTarget}
         title="Remove locality?"
-        message={`Remove ${removeTarget?.name ?? ""}? Customers in its 7 km area will no longer be able to order there.`}
+        message={`Remove ${removeTarget?.name ?? ""}? Customers in its 5 km area will no longer be able to order there.`}
         confirmLabel="Remove"
         danger
         onConfirm={remove}

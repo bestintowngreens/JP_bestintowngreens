@@ -247,7 +247,7 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
     # rejected request leaves nothing behind to clean up.
     address = _require_own_address(sb, payload.address_id, user_id)
     address_id = address["id"]
-    # The exact spot must lie inside the 7 km service area, not only the PIN.
+    # The exact spot must lie inside the 5 km service area, not only the PIN.
     if address.get("lat") is None or address.get("lng") is None:
         raise HTTPException(400, "Please pin your exact delivery location on the map before checkout.")
     if not locate(sb, float(address["lat"]), float(address["lng"]))["serviceable"]:
