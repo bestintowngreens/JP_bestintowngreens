@@ -4,26 +4,10 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.core.osm_geo import MapLookupError, lookup_pincode, reverse_geocode, search_places
-from app.core.service_area import locate, locate_detail
+from app.core.service_area import locate
 from app.core.supabase_client import get_supabase
 
 router = APIRouter()
-
-
-@router.get("")
-def list_active_localities():
-    """Public list of localities we deliver to (active only), for the location picker."""
-    sb = get_supabase()
-    rows = (
-        sb.table("delivery_localities")
-        .select("name, city, pincode")
-        .eq("is_active", True)
-        .order("city")
-        .order("name")
-        .execute()
-        .data
-    )
-    return {"items": rows or []}
 
 
 class PointIn(BaseModel):
@@ -40,13 +24,6 @@ def _valid_point(point: PointIn) -> None:
 def check_delivery_point(point: PointIn):
     _valid_point(point)
     return locate(get_supabase(), point.lat, point.lng)
-
-
-@router.post("/locate")
-def locate_delivery_point(point: PointIn):
-    """Location picker: inside or not, the three nearest localities, and how far outside."""
-    _valid_point(point)
-    return locate_detail(get_supabase(), point.lat, point.lng)
 
 
 @router.get("/geo/search")

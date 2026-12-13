@@ -1,288 +1,243 @@
-import { useEffect, useMemo, useState } from "react";
-import { Crosshair, Loader2, MapPin, Search, X } from "lucide-react";
-import { DeliveryLocation, useLocation } from "../context/LocationContext";
+import { useEffect, useRef, useState } from "react";
+import L from "leaflet";
+import { Loader2, Navigation, Search, X } from "lucide-react";
 import { api } from "../lib/api";
+import { friendlyError } from "../lib/errorMessage";
+import { COIMBATORE_CENTRE, createMap, pinIcon } from "../lib/leafletMap";
+import { useLocation } from "../context/LocationContext";
 
 interface LocationModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-// One row per locality. The admin Delivery Areas page stores several localities
-// under one PIN code as "A, B, C", so they're split here into separate choices.
-interface Locality {
+interface Point {
+  lat: number;
+  lng: number;
+}
+
+interface PlaceResult {
+  label: string;
+  lat: number;
+  lng: number;
+}
+
+interface Address {
   label: string;
   pincode: string;
   city: string;
+  state: string;
 }
 
-interface Candidate extends Locality {
-  lat: number;
-  lng: number;
-  km: string;
-}
-
-interface LocateResponse {
-  serviceable: boolean;
-  nearest: Array<{ label: string; pincode: string; city: string; lat: number; lng: number; distance_m: number }>;
-  distance_to_area_m: number;
-}
-
-
-const STATE = "Tamil Nadu";
+// Only the point decides delivery. The customer never sees which localities we serve.
+const NOT_DELIVERED = "We don't deliver to this location yet.";
 
 export default function LocationModal({ isOpen, onClose }: LocationModalProps) {
   const { setLocation } = useLocation();
-  const [localities, setLocalities] = useState<Locality[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const mapRef = useRef<HTMLDivElement>(null);
+  const mapInst = useRef<L.Map | null>(null);
+  const markerRef = useRef<L.Marker | null>(null);
+  const pointRef = useRef<Point>(COIMBATORE_CENTRE);
+
   const [query, setQuery] = useState("");
-  const [detecting, setDetecting] = useState(false);
-  const [detectError, setDetectError] = useState<string | null>(null);
-  const [candidates, setCandidates] = useState<Candidate[]>([]);
-  const [pendingCoords, setPendingCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [places, setPlaces] = useState<PlaceResult[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
 
-  // Load the delivery areas when the modal opens.
+  // Map is created each time the modal opens.
   useEffect(() => {
-    if (!isOpen) return;
-    let cancelled = false;
-    setLoading(true);
-    setLoadError(null);
-    api
-      .get<{ items: { name: string; city: string; pincode: string | null }[] }>("/delivery-areas")
-      .then(({ data }) => {
-        if (cancelled) return;
-        const list: Locality[] = data.items.map((row) => ({
-          label: row.name,
-          pincode: row.pincode || "",
-          city: row.city,
-        }));
-        setLocalities(list);
-      })
-      .catch(() => {
-        if (!cancelled) setLoadError("Couldn't load delivery areas. Check your connection and try again.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    if (!isOpen || !mapRef.current) return;
+    const map = createMap(mapRef.current, COIMBATORE_CENTRE, 13);
+    mapInst.current = map;
+    const marker = L.marker([COIMBATORE_CENTRE.lat, COIMBATORE_CENTRE.lng], {
+      icon: pinIcon(),
+      draggable: true,
+    }).addTo(map);
+    markerRef.current = marker;
+    marker.on("dragend", () => {
+      const p = marker.getLatLng();
+      pointRef.current = { lat: p.lat, lng: p.lng };
+    });
+    map.on("click", (e: L.LeafletMouseEvent) => {
+      marker.setLatLng(e.latlng);
+      pointRef.current = { lat: e.latlng.lat, lng: e.latlng.lng };
+    });
     return () => {
-      cancelled = true;
+      markerRef.current = null;
+      mapInst.current = null;
+      map.remove();
     };
   }, [isOpen]);
 
-  // Escape closes; lock background scroll while open.
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
-    };
-  }, [isOpen, onClose]);
-
-  useEffect(() => {
-    if (!isOpen) {
-      setQuery("");
-      setDetectError(null);
-    }
-  }, [isOpen]);
-
-  const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return localities.slice(0, 40);
-    return localities
-      .filter((l) => l.label.toLowerCase().includes(q) || l.pincode.startsWith(q) || l.city.toLowerCase().includes(q))
-      .slice(0, 40);
-  }, [localities, query]);
-
-  const choose = async (l: Locality, coords?: { lat: number; lng: number }) => {
-    const loc: DeliveryLocation = {
-      city: l.city,
-      state: STATE,
-      pincode: l.pincode,
-      display: `${l.label}, ${l.city}`,
-      lat: coords?.lat,
-      lng: coords?.lng,
-    };
-    await setLocation(loc);
-    onClose();
+  // Move the pin and the map to a point.
+  const movePin = (p: Point, zoom = 17) => {
+    pointRef.current = p;
+    markerRef.current?.setLatLng([p.lat, p.lng]);
+    mapInst.current?.flyTo([p.lat, p.lng], zoom);
   };
 
-  // Location picker: GPS must fall inside a delivery service area (including its
-  // 5 km margin). Inside: a clear PIN we serve is used; otherwise the customer
-  // picks from the nearest localities. Outside: the request is rejected.
+  // The only check: is this point inside the delivery area? If yes, save it.
+  const acceptPoint = async (p: Point) => {
+    setMessage(null);
+    setBusy(true);
+    try {
+      const { data: check } = await api.post<{ serviceable: boolean }>("/delivery-areas/check", {
+        lat: p.lat,
+        lng: p.lng,
+      });
+      if (!check.serviceable) {
+        setMessage(NOT_DELIVERED);
+        return;
+      }
+      let address: Address = { label: "", pincode: "", city: "Coimbatore", state: "Tamil Nadu" };
+      try {
+        const { data } = await api.get<Address>("/delivery-areas/geo/reverse", {
+          params: { lat: p.lat, lng: p.lng },
+        });
+        address = {
+          label: data.label || "",
+          pincode: data.pincode || "",
+          city: data.city || "Coimbatore",
+          state: data.state || "Tamil Nadu",
+        };
+      } catch {
+        // Address text is optional. The point itself is already checked.
+      }
+      await setLocation({
+        city: address.city,
+        state: address.state,
+        pincode: address.pincode,
+        display: address.label || "Selected location",
+        lat: p.lat,
+        lng: p.lng,
+      });
+      onClose();
+    } catch (err) {
+      setMessage(friendlyError(err, "Couldn't check that location. Please try again."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // GPS: read the device location, then check that point the same way.
   const useCurrentLocation = () => {
+    setMessage(null);
     if (!navigator.geolocation) {
-      setDetectError("Location isn't available on this device. Search for your area instead.");
+      setMessage("Your browser can't share location. Search for your area or pick a spot on the map.");
       return;
     }
-    setDetecting(true);
-    setDetectError(null);
-    setCandidates([]);
+    setBusy(true);
     navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const { latitude, longitude } = pos.coords;
-        try {
-          const { data } = await api.post<LocateResponse>("/delivery-areas/locate", {
-            lat: latitude,
-            lng: longitude,
-          });
-          if (!data.serviceable) {
-            const km = data.distance_to_area_m ? (data.distance_to_area_m / 1000).toFixed(1) : null;
-            setDetectError(
-              km
-                ? `We don't deliver here yet. You're about ${km} km beyond our delivery area.`
-                : "We don't deliver here yet. Search for your area below."
-            );
-            return;
-          }
-
-          const coords = { lat: latitude, lng: longitude };
-          let postcode = "";
-          try {
-            const { data: geo } = await api.get<{ pincode: string }>("/delivery-areas/geo/reverse", {
-              params: { lat: latitude, lng: longitude },
-            });
-            postcode = String(geo?.pincode || "").replace(/\s/g, "");
-          } catch {
-            postcode = "";
-          }
-
-          const pinMatch = localities.find((l) => l.pincode === postcode);
-          if (pinMatch) {
-            await choose(pinMatch, coords);
-            return;
-          }
-
-          const near: Candidate[] = data.nearest.map((n) => ({
-            label: n.label,
-            pincode: n.pincode,
-            city: n.city,
-            lat: n.lat,
-            lng: n.lng,
-            km: (n.distance_m / 1000).toFixed(1),
-          }));
-          setPendingCoords(coords);
-          setCandidates(near);
-          setDetectError(
-            near.length
-              ? "We couldn't read your PIN code. Pick your area below."
-              : "Couldn't match your location to an area. Search for it below."
-          );
-        } catch {
-          setDetectError("Couldn't detect your area. Search for it below.");
-        } finally {
-          setDetecting(false);
-        }
+      (pos) => {
+        const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        movePin(p);
+        acceptPoint(p);
       },
       () => {
-        setDetecting(false);
-        setDetectError("Location permission was denied. Search for your area below.");
+        setBusy(false);
+        setMessage("We couldn't get your location. Allow location access, or search for your area.");
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
   };
 
+  // Search: moves the map and pin. The customer still confirms the spot.
+  const search = async () => {
+    const q = query.trim();
+    setMessage(null);
+    setPlaces([]);
+    if (q.length < 3) {
+      setMessage("Type at least 3 letters of your area.");
+      return;
+    }
+    setSearching(true);
+    try {
+      const { data } = await api.get<{ items: PlaceResult[] }>("/delivery-areas/geo/search", { params: { q } });
+      if (!data.items.length) setMessage("No place found. Try a nearby landmark or drop the pin on the map.");
+      setPlaces(data.items);
+    } catch (err) {
+      setMessage(friendlyError(err, "Search failed. Please try again."));
+    } finally {
+      setSearching(false);
+    }
+  };
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Choose delivery location"
-        onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[85vh] w-full max-w-md flex-col rounded-t-2xl bg-white sm:rounded-card"
-      >
-        <div className="flex items-center justify-between border-b border-border px-5 py-4">
-          <h2 className="font-display text-lg font-bold text-ink">Choose delivery location</h2>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 md:items-center md:p-4">
+      <div className="flex max-h-[95vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white md:rounded-2xl">
+        <div className="flex items-center justify-between border-b border-border px-4 py-3">
+          <h2 className="font-display text-base font-bold text-ink">Choose delivery location</h2>
           <button onClick={onClose} aria-label="Close" className="p-1 text-gray-400">
             <X size={18} />
           </button>
         </div>
 
-        <div className="space-y-3 overflow-y-auto px-5 py-4">
+        <div className="space-y-3 p-4">
           <button
+            type="button"
             onClick={useCurrentLocation}
-            disabled={detecting || loading}
-            className="flex w-full items-center justify-center gap-2 rounded-lg border border-brand-green px-4 py-3 font-body text-sm font-semibold text-brand-green disabled:opacity-60"
+            disabled={busy}
+            className="flex w-full items-center justify-center gap-2 rounded-lg border border-brand-green py-2.5 font-body text-sm font-semibold text-brand-green disabled:opacity-60"
           >
-            {detecting ? <Loader2 size={16} className="animate-spin" /> : <Crosshair size={16} />}
-            {detecting ? "Finding your area…" : "Use my current location"}
+            {busy ? <Loader2 size={16} className="animate-spin" /> : <Navigation size={16} />}
+            Use my current location
           </button>
-          {detectError && <p className="font-body text-xs text-red-600">{detectError}</p>}
-          {candidates.length > 0 && (
-            <div className="rounded-lg border border-border p-2">
-              <p className="mb-1 font-body text-xs font-semibold text-ink">Which area are you in?</p>
-              {candidates.map((c) => (
+
+          <div className="flex gap-2">
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && search()}
+              placeholder="Search your area"
+              className="flex-1 rounded-lg border border-border px-3 py-2 font-body text-sm outline-none focus:ring-2 focus:ring-pink/20"
+            />
+            <button
+              type="button"
+              onClick={search}
+              disabled={searching}
+              className="flex items-center gap-1 rounded-lg bg-brand-green px-3 py-2 font-body text-sm font-semibold text-white disabled:opacity-60"
+            >
+              <Search size={15} /> {searching ? "…" : "Find"}
+            </button>
+          </div>
+
+          {places.length > 0 && (
+            <div className="divide-y divide-border rounded-lg border border-border">
+              {places.map((p, i) => (
                 <button
-                  key={`${c.pincode}-${c.label}`}
+                  key={`${p.label}-${i}`}
                   type="button"
-                  onClick={() => choose(c, pendingCoords ?? undefined)}
-                  className="flex w-full items-center justify-between rounded-md px-2 py-2 text-left font-body text-sm hover:bg-panel"
+                  onClick={() => {
+                    movePin({ lat: p.lat, lng: p.lng });
+                    setPlaces([]);
+                    setMessage("Drag the pin to your door, then confirm.");
+                  }}
+                  className="block w-full px-3 py-2 text-left font-body text-sm text-ink hover:bg-panel"
                 >
-                  <span>
-                    {c.label}, {c.city} <span className="text-xs text-muted">· {c.pincode}</span>
-                  </span>
-                  <span className="text-xs text-muted">{c.km} km</span>
+                  {p.label}
                 </button>
               ))}
             </div>
           )}
 
-          <div className="relative">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search your area or PIN code"
-              autoFocus
-              className="w-full rounded-lg border border-border py-3 pl-9 pr-3 font-body text-sm text-ink"
-            />
-          </div>
+          <div ref={mapRef} className="h-64 w-full overflow-hidden rounded-lg" />
 
-          {loading && (
-            <div className="flex items-center justify-center gap-2 py-6 font-body text-sm text-gray-500">
-              <Loader2 size={16} className="animate-spin" /> Loading areas…
-            </div>
-          )}
+          {message && <p className="font-body text-sm text-gray-600">{message}</p>}
+        </div>
 
-          {loadError && <p className="font-body text-sm text-red-600">{loadError}</p>}
-
-          {!loading && !loadError && localities.length === 0 && (
-            <p className="py-6 text-center font-body text-sm text-gray-500">
-              Delivery areas are being set up. Please check back soon.
-            </p>
-          )}
-
-          {!loading && localities.length > 0 && matches.length === 0 && (
-            <p className="py-6 text-center font-body text-sm text-gray-500">
-              We don't deliver to "{query}" yet.
-            </p>
-          )}
-
-          <ul className="divide-y divide-border">
-            {matches.map((l) => (
-              <li key={`${l.pincode}-${l.label}`}>
-                <button
-                  onClick={() => choose(l)}
-                  className="flex w-full items-start gap-3 py-3 text-left hover:bg-gray-50"
-                >
-                  <MapPin size={16} className="mt-0.5 shrink-0 text-brand-green" />
-                  <span className="min-w-0">
-                    <span className="block font-body text-sm font-semibold text-ink">{l.label}</span>
-                    <span className="block font-body text-xs text-gray-500">
-                      {l.city} · {l.pincode}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+        <div className="border-t border-border p-4">
+          <button
+            type="button"
+            onClick={() => acceptPoint(pointRef.current)}
+            disabled={busy}
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-brand-green py-3 font-body text-sm font-semibold text-white disabled:opacity-60"
+          >
+            {busy && <Loader2 size={16} className="animate-spin" />}
+            Confirm this location
+          </button>
         </div>
       </div>
     </div>
