@@ -5,6 +5,7 @@ import SEO from "../components/SEO";
 import CategoryTileGrid, { CategoryTileGridSkeleton } from "../components/CategoryTileGrid";
 import ProductRail from "../components/ProductRail";
 import PromoCarousel from "../components/PromoCarousel";
+import ComboRail from "../components/ComboRail";
 import ProductCardSkeleton from "../components/ProductCardSkeleton";
 import { SITE_URL } from "../lib/siteUrl";
 
@@ -42,13 +43,14 @@ export default function Home() {
   return (
     <main className="mx-auto max-w-6xl pb-8 pt-3">
       <SEO
-        title="JP's Best in Town | Every Mom's Choice"
-        description="Fresh vegetables, fruits, groceries, snacks and homemade favourites from JP's Best in Town."
+        title="DailyGrabs | Every Mom's Choice"
+        description="Fresh vegetables, fruits, groceries, snacks and homemade favourites from DailyGrabs."
         keywords="fresh vegetables, fruits, groceries, homemade snacks, local grocery delivery"
         url={`${SITE_URL}/`}
       />
 
       <PromoCarousel />
+      <ComboRail />
 
       <section aria-labelledby="shop-by-category-heading" className="px-4 md:px-6">
         <h2 id="shop-by-category-heading" className="mb-3 font-body text-base font-bold text-brand-ink sm:text-lg">

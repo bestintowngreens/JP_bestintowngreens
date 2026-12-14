@@ -11,6 +11,8 @@ interface Promo {
   button_text: string;
   image_url: string | null;
   product_slug: string | null;
+  combo_id: string | null;
+  link_to: string | null;
   starts_at: string | null;
   ends_at: string | null;
   sort_order: number;
@@ -22,10 +24,31 @@ const EMPTY = {
   subtitle: "",
   button_text: "Shop now",
   product_slug: "",
+  combo_id: "",
   starts_at: "",
   ends_at: "",
   sort_order: "0",
 };
+
+function ComboPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const [combos, setCombos] = useState<{ id: string; name: string; is_active: boolean }[]>([]);
+  useEffect(() => {
+    adminApi
+      .get<{ items: { id: string; name: string; is_active: boolean }[] }>("/admin/combos")
+      .then((r) => setCombos(r.data.items.filter((c) => c.is_active)))
+      .catch(() => setCombos([]));
+  }, []);
+  return (
+    <select className={inputClass} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">None (use a product link below)</option>
+      {combos.map((c) => (
+        <option key={c.id} value={c.id}>
+          Combo: {c.name}
+        </option>
+      ))}
+    </select>
+  );
+}
 
 function statusOf(p: Promo) {
   const now = Date.now();
@@ -79,7 +102,8 @@ export default function AdminPromotions() {
         title: form.title.trim(),
         subtitle: form.subtitle.trim() || null,
         button_text: form.button_text.trim() || "Shop now",
-        product_slug: form.product_slug.trim() || null,
+        product_slug: form.combo_id ? null : form.product_slug.trim() || null,
+        combo_id: form.combo_id || null,
         starts_at: toIso(form.starts_at),
         ends_at: toIso(form.ends_at),
         sort_order: Number(form.sort_order) || 0,
@@ -181,9 +205,14 @@ export default function AdminPromotions() {
           />
         </label>
         <label className="space-y-1 text-sm">
+          <span className="font-medium">Link to a combo (optional)</span>
+          <ComboPicker value={form.combo_id} onChange={(id) => setForm({ ...form, combo_id: id })} />
+        </label>
+        <label className="space-y-1 text-sm">
           <span className="font-medium">Product link name</span>
           <input
             className={inputClass}
+            disabled={!!form.combo_id}
             value={form.product_slug}
             onChange={(e) => setForm({ ...form, product_slug: e.target.value })}
             placeholder="Copy from the product's address after /product/"
@@ -253,7 +282,7 @@ export default function AdminPromotions() {
                   <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${status.tone}`}>{status.label}</span>
                 </div>
                 <p className="truncate text-sm text-gray-600">
-                  {p.subtitle || "No subtext"} · Button: {p.button_text} · Links to: {p.product_slug ? `/product/${p.product_slug}` : "nothing"}
+                  {p.subtitle || "No subtext"} · Button: {p.button_text} · Links to: {p.link_to ?? "nothing"}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">

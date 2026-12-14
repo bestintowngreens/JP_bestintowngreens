@@ -222,6 +222,19 @@ def list_live_combos():
     return {"items": [c for c in combos if c["available"]]}
 
 
+@router.get("/{combo_id}")
+def get_live_combo(combo_id: str):
+    """Customer view of one combo. Returns 404 when it is off or unavailable."""
+    sb = get_supabase()
+    rows = _load(sb, combo_id)
+    if not rows or not rows[0]["is_active"]:
+        raise HTTPException(404, "This combo isn't available right now.")
+    view = _public_view(rows[0])
+    if not view["available"]:
+        raise HTTPException(404, "This combo isn't available right now.")
+    return view
+
+
 @admin_router.get("/products")
 def admin_product_picker():
     sb = get_supabase()

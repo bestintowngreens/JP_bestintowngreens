@@ -19,7 +19,7 @@ admin_router = APIRouter(dependencies=[Depends(require_admin)])
 MAX_LIVE = 3
 COLUMNS = (
     "id, title, subtitle, button_text, image_url, product_id, starts_at, ends_at, "
-    "sort_order, is_active, created_at, products(slug)"
+    "sort_order, is_active, created_at, combo_id, products(slug)"
 )
 
 
@@ -28,6 +28,7 @@ class PromoIn(BaseModel):
     subtitle: Optional[str] = Field(default=None, max_length=60)
     button_text: str = Field(default="Shop now", min_length=1, max_length=30)
     product_slug: Optional[str] = Field(default=None, max_length=200)
+    combo_id: Optional[str] = Field(default=None, max_length=64)
     starts_at: Optional[datetime] = None
     ends_at: Optional[datetime] = None
     sort_order: int = Field(default=0, ge=0, le=999)
@@ -38,6 +39,7 @@ class PromoPatch(BaseModel):
     subtitle: Optional[str] = Field(default=None, max_length=60)
     button_text: Optional[str] = Field(default=None, min_length=1, max_length=30)
     product_slug: Optional[str] = Field(default=None, max_length=200)
+    combo_id: Optional[str] = Field(default=None, max_length=64)
     starts_at: Optional[datetime] = None
     ends_at: Optional[datetime] = None
     sort_order: Optional[int] = Field(default=None, ge=0, le=999)
@@ -94,6 +96,16 @@ def _product_id_for(sb, slug: Optional[str]) -> Optional[str]:
     return rows[0]["id"]
 
 
+def _combo_id_for(sb, combo_id: Optional[str]) -> Optional[str]:
+    combo_id = (combo_id or "").strip()
+    if not combo_id:
+        return None
+    rows = sb.table("combos").select("id").eq("id", combo_id).limit(1).execute().data or []
+    if not rows:
+        raise HTTPException(400, "That combo no longer exists. Pick another one.")
+    return rows[0]["id"]
+
+
 def _ended(row: dict, now: datetime) -> bool:
     ends = _aware(row.get("ends_at"))
     return bool(ends and ends <= now)
@@ -118,13 +130,18 @@ def _public(row: dict) -> dict:
     product = row.get("products")
     if isinstance(product, list):
         product = product[0] if product else None
+    combo_id = row.get("combo_id")
+    slug = (product or {}).get("slug") if product else None
+    link_to = f"/combo/{combo_id}" if combo_id else (f"/product/{slug}" if slug else None)
     return {
         "id": row["id"],
         "title": row["title"],
         "subtitle": row.get("subtitle"),
         "button_text": row.get("button_text") or "Shop now",
         "image_url": row.get("image_url"),
-        "product_slug": (product or {}).get("slug") if product else None,
+        "product_slug": slug,
+        "combo_id": combo_id,
+        "link_to": link_to,
         "starts_at": row.get("starts_at"),
         "ends_at": row.get("ends_at"),
         "sort_order": row.get("sort_order", 0),
@@ -173,7 +190,8 @@ def create_promotion(payload: PromoIn):
         "title": data["title"].strip(),
         "subtitle": (data.get("subtitle") or "").strip() or None,
         "button_text": (data.get("button_text") or "").strip() or "Shop now",
-        "product_id": _product_id_for(sb, data.get("product_slug")),
+        "product_id": None if data.get("combo_id") else _product_id_for(sb, data.get("product_slug")),
+        "combo_id": _combo_id_for(sb, data.get("combo_id")),
         "starts_at": starts.isoformat() if starts else None,
         "ends_at": ends.isoformat() if ends else None,
         "sort_order": data.get("sort_order", 0),
@@ -199,8 +217,14 @@ def update_promotion(promo_id: str, payload: PromoPatch):
         updates["subtitle"] = (data["subtitle"] or "").strip() or None
     if "button_text" in data and data["button_text"] is not None:
         updates["button_text"] = data["button_text"].strip() or "Shop now"
+    if "combo_id" in data:
+        updates["combo_id"] = _combo_id_for(sb, data["combo_id"])
+        if updates["combo_id"]:
+            updates["product_id"] = None
     if "product_slug" in data:
         updates["product_id"] = _product_id_for(sb, data["product_slug"])
+        if updates["product_id"]:
+            updates["combo_id"] = None
     if "sort_order" in data and data["sort_order"] is not None:
         updates["sort_order"] = data["sort_order"]
     if "starts_at" in data or "ends_at" in data:

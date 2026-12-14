@@ -10,6 +10,8 @@ interface Promo {
   button_text: string;
   image_url: string | null;
   product_slug: string | null;
+  combo_id: string | null;
+  link_to: string | null;
 }
 
 const HOLD_MS = 5000; // time each banner stays on screen
@@ -178,9 +180,9 @@ export default function PromoCarousel() {
                   {p.subtitle && (
                     <p className="line-clamp-2 font-body text-sm text-white/90 md:text-base">{p.subtitle}</p>
                   )}
-                  {p.product_slug && (
+                  {p.link_to && (
                     <Link
-                      to={`/product/${p.product_slug}`}
+                      to={p.link_to}
                       tabIndex={active ? 0 : -1}
                       className="mt-1 inline-flex min-h-11 w-fit items-center rounded-full bg-brand-green px-5 py-2 font-body text-sm font-bold text-white shadow hover:opacity-95"
                     >
