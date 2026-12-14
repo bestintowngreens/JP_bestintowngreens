@@ -105,7 +105,7 @@ export default function SellerRegister() {
   return (
     <div className="mx-auto max-w-lg px-4 py-8">
       <h1 className="mb-2 font-display text-2xl font-bold text-ink">Become a Seller</h1>
-      <p className="mb-6 font-body text-sm text-muted">Join JP's Best in Town and reach customers in our selected local delivery areas</p>
+      <p className="mb-6 font-body text-sm text-muted">Join DailyGrabs and reach customers in our selected local delivery areas</p>
 
       {error && (
         <p className="mb-4 rounded bg-red-50 px-3 py-2 font-body text-sm text-red-500">{error}</p>

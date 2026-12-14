@@ -2,7 +2,7 @@
 """Run supabase/verify_no_public_policies.sql against a database (F-6).
 
     python scripts/verify_rls.py "postgresql://user:pass@host:5432/dbname"
-    JP's Best in Town_DATABASE_URL=... python scripts/verify_rls.py
+    DailyGrabs_DATABASE_URL=... python scripts/verify_rls.py
 
 Exit code 0 = pass, 1 = the check failed (the reasons are printed), 2 = could
 not run it (bad connection string, driver missing). Read-only. Point it at any
@@ -37,7 +37,7 @@ def run(dsn: str) -> tuple[bool, str]:
 
 
 def main(argv: list[str]) -> int:
-    dsn = argv[1] if len(argv) > 1 else os.environ.get("JP's Best in Town_DATABASE_URL", "")
+    dsn = argv[1] if len(argv) > 1 else os.environ.get("DailyGrabs_DATABASE_URL", "")
     if not dsn:
         print(__doc__)
         return 2

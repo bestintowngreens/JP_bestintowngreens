@@ -68,11 +68,11 @@ def send_otp_email(to_email: str, otp_code: str):
     at all.
     """
     html = f"""
-    <h2>Your JP's Best in Town verification code</h2>
+    <h2>Your DailyGrabs verification code</h2>
     <p style="font-size:28px;font-weight:bold;letter-spacing:4px;">{otp_code}</p>
     <p>This code expires in 10 minutes. If you didn't request this, you can safely ignore this email.</p>
     """
-    _send_brevo_email(to_email, None, f"{otp_code} is your JP's Best in Town verification code", html)
+    _send_brevo_email(to_email, None, f"{otp_code} is your DailyGrabs verification code", html)
 
 
 def send_new_order_email(order: dict, order_items: list[dict]):
@@ -88,7 +88,7 @@ def send_new_order_email(order: dict, order_items: list[dict]):
     )
 
     html = f"""
-    <h2>New order on JP's Best in Town</h2>
+    <h2>New order on DailyGrabs</h2>
     <p><strong>Order Number:</strong> {order.get('order_number') or order['id']}</p>
     <p><strong>Total:</strong> ₹{order['total']}</p>
     <ul>{items_html}</ul>
@@ -113,15 +113,15 @@ def send_seller_approved_email(to_email: str, business_name: str, temp_password:
         <p>Please log in and change this password immediately from your seller settings page.</p>
         """
     else:
-        credentials_html = "<p>You can log in with your existing JP's Best in Town account.</p>"
+        credentials_html = "<p>You can log in with your existing DailyGrabs account.</p>"
 
     html = f"""
-    <h2>Your JP's Best in Town seller application has been approved!</h2>
-    <p>Congratulations, {_e(business_name)} — you're now an approved seller on JP's Best in Town.</p>
+    <h2>Your DailyGrabs seller application has been approved!</h2>
+    <p>Congratulations, {_e(business_name)} — you're now an approved seller on DailyGrabs.</p>
     {credentials_html}
     <p>Once logged in, you can start listing products from your seller dashboard.</p>
     """
-    _send_brevo_email(to_email, business_name, "Your JP's Best in Town seller application is approved", html)
+    _send_brevo_email(to_email, business_name, "Your DailyGrabs seller application is approved", html)
 
 
 def send_seller_rejected_email(to_email: str, business_name: str, admin_notes: str = ""):
@@ -129,13 +129,13 @@ def send_seller_rejected_email(to_email: str, business_name: str, admin_notes: s
     never block the rejection itself — call in try/except."""
     notes_html = f"<p><strong>Reason:</strong> {_e(admin_notes)}</p>" if admin_notes else ""
     html = f"""
-    <h2>Update on your JP's Best in Town seller application</h2>
-    <p>Thanks for your interest in selling on JP's Best in Town, {_e(business_name)}. After review, we're
+    <h2>Update on your DailyGrabs seller application</h2>
+    <p>Thanks for your interest in selling on DailyGrabs, {_e(business_name)}. After review, we're
     not able to approve your application at this time.</p>
     {notes_html}
     <p>If you believe this was a mistake, reply to this email and we'll take another look.</p>
     """
-    _send_brevo_email(to_email, business_name, "Update on your JP's Best in Town seller application", html)
+    _send_brevo_email(to_email, business_name, "Update on your DailyGrabs seller application", html)
 
 
 def send_seller_info_requested_email(to_email: str, business_name: str, admin_notes: str, requested_fields: list[str]):
@@ -148,13 +148,13 @@ def send_seller_info_requested_email(to_email: str, business_name: str, admin_no
     )
     html = f"""
     <h2>We need a bit more information</h2>
-    <p>Hi {_e(business_name)}, before we can approve your JP's Best in Town seller application we need
+    <p>Hi {_e(business_name)}, before we can approve your DailyGrabs seller application we need
     a little more information from you.</p>
     <p>{_e(admin_notes)}</p>
     {fields_html}
     <p>Reply to this email with the details and we'll continue the review.</p>
     """
-    _send_brevo_email(to_email, business_name, "Action needed on your JP's Best in Town seller application", html)
+    _send_brevo_email(to_email, business_name, "Action needed on your DailyGrabs seller application", html)
 
 
 def send_seller_suspended_email(to_email: str, business_name: str):
@@ -162,12 +162,12 @@ def send_seller_suspended_email(to_email: str, business_name: str):
     get hidden at the same time). Failure here should never block the
     suspension itself — call in try/except."""
     html = f"""
-    <h2>Your JP's Best in Town seller account has been suspended</h2>
+    <h2>Your DailyGrabs seller account has been suspended</h2>
     <p>Hi {_e(business_name)}, your seller account and all your product listings have been
-    suspended by JP's Best in Town's team.</p>
+    suspended by DailyGrabs's team.</p>
     <p>If you have questions about this, please reply to this email.</p>
     """
-    _send_brevo_email(to_email, business_name, "Your JP's Best in Town seller account has been suspended", html)
+    _send_brevo_email(to_email, business_name, "Your DailyGrabs seller account has been suspended", html)
 
 
 def send_admin_alert_email(subject: str, message: str):
@@ -179,7 +179,7 @@ def send_admin_alert_email(subject: str, message: str):
     if not settings.ADMIN_NOTIFY_EMAIL:
         return
 
-    _send_brevo_email(settings.ADMIN_NOTIFY_EMAIL, None, f"[JP's Best in Town ALERT] {subject}", f"<p>{_e(message)}</p>")
+    _send_brevo_email(settings.ADMIN_NOTIFY_EMAIL, None, f"[DailyGrabs ALERT] {subject}", f"<p>{_e(message)}</p>")
 
 
 def send_order_confirmation_email(customer_email: str, order: dict, order_items: list[dict]):
@@ -202,14 +202,14 @@ def send_order_confirmation_email(customer_email: str, order: dict, order_items:
 
     html = f"""
     <h2>Thanks for your order!</h2>
-    <p>Your JP's Best in Town order is confirmed.</p>
+    <p>Your DailyGrabs order is confirmed.</p>
     <p><strong>Order Number:</strong> {order.get('order_number') or order['id']}</p>
     <p><strong>Total:</strong> ₹{order['total']}</p>
     <ul>{items_html}</ul>
     <p>We'll email you again once it ships.</p>
     """
 
-    _send_brevo_email(customer_email, None, "Your JP's Best in Town order is confirmed", html)
+    _send_brevo_email(customer_email, None, "Your DailyGrabs order is confirmed", html)
 
 
 def send_order_shipped_email(customer_email: str, order: dict, tracking_number: str | None, carrier: str | None):
@@ -224,10 +224,10 @@ def send_order_shipped_email(customer_email: str, order: dict, tracking_number: 
     carrier_html = f"<p><strong>Courier:</strong> {_e(carrier)}</p>" if carrier else ""
 
     html = f"""
-    <h2>Your JP's Best in Town order has shipped!</h2>
+    <h2>Your DailyGrabs order has shipped!</h2>
     <p><strong>Order Number:</strong> {order.get('order_number') or order['id']}</p>
     {carrier_html}
     {tracking_html}
     <p>We'll email you again once it's delivered.</p>
     """
-    _send_brevo_email(customer_email, None, "Your JP's Best in Town order has shipped", html)
+    _send_brevo_email(customer_email, None, "Your DailyGrabs order has shipped", html)

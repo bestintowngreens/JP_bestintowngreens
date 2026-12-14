@@ -2,32 +2,45 @@ import { CartItem } from "./types";
 
 type PricedLine = Pick<CartItem, "quantity" | "products">;
 
+// Delivery rules. Keep in step with backend/app/routers/orders.py.
+export const MIN_ORDER_VALUE = 99; // minimum basket subtotal, ₹
+export const FREE_DELIVERY_MIN = 499; // subtotal at which delivery is free, ₹
+export const DELIVERY_FEE = 49; // charged below FREE_DELIVERY_MIN, ₹
+export const PACKING_FEE = 10; // packing and handling, on every order, ₹
+export const SAME_DAY_LEAD_MIN = 60; // same-day slot must start this many minutes from now
+const SAME_DAY_CLOSE = 23 * 60 + 59; // same-day orders close at 11:59 PM India time
+
 export function subtotalOf(items: PricedLine[]): number {
   return items.reduce((sum, i) => sum + i.products.sale_price * i.quantity, 0);
 }
 
 /**
- * Shipping preview for a set of lines.
- *
- * A basket can span several sellers and each ships their own items
- * separately, so shipping is charged once per seller — the HIGHEST
- * shipping_charge among that seller's lines — and summed across sellers.
- * This mirrors the grouping backend/app/routers/orders.py create_order()
- * uses. It is only a PREVIEW: the backend recomputes it and is the
- * authority, which is why the amount Razorpay is opened with comes from
- * the server response, not from here.
- *
- * Lives here (rather than inside Checkout) so the bag and checkout show
- * the same number instead of the bag omitting shipping and checkout
- * springing it on the shopper.
+ * Delivery fee for the whole order, decided by the basket subtotal: free at or
+ * above FREE_DELIVERY_MIN, otherwise DELIVERY_FEE. A preview only — the backend
+ * recalculates it and is the authority.
  */
 export function shippingFor(items: PricedLine[]): number {
-  // One delivery charge per basket: the highest product charge in the cart.
-  // Must match backend orders.create_order (max over cart, not a sum).
-  let max = 0;
-  for (const i of items) {
-    const charge = Number(i.products.shipping_charge) || 0;
-    if (charge > max) max = charge;
-  }
-  return Math.round(max * 100) / 100;
+  const subtotal = subtotalOf(items);
+  if (subtotal <= 0) return 0;
+  return subtotal >= FREE_DELIVERY_MIN ? 0 : DELIVERY_FEE;
+}
+
+/** Current time in India, as minutes since midnight. */
+export function istMinutesNow(now: Date = new Date()): number {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(now);
+  const hour = Number(parts.find((p) => p.type === "hour")?.value ?? 0) % 24;
+  const minute = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
+  return hour * 60 + minute;
+}
+
+/** A slot like "15:00-18:00" can still be booked for today. */
+export function slotOpenToday(slot: string, nowMinutes: number = istMinutesNow()): boolean {
+  if (nowMinutes >= SAME_DAY_CLOSE) return false;
+  const startMinutes = Number(slot.slice(0, 2)) * 60 + Number(slot.slice(3, 5));
+  return startMinutes >= nowMinutes + SAME_DAY_LEAD_MIN;
 }

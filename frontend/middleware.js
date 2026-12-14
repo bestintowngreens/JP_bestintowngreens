@@ -6,8 +6,8 @@
 const BOT_PATTERN =
   /facebookexternalhit|facebot|whatsapp|twitterbot|linkedinbot|slackbot|telegrambot|discordbot|pinterest|skypeuripreview|googlebot/i;
 
-const SITE_URL = "https://jpsbestintowngreens.vercel.app";
-const API_URL = "https://jp-bestintowngreens.vercel.app/api";
+const SITE_URL = "https://dailygrabs.vercel.app";
+const API_URL = "https://backdailygrabs.vercel.app/api";
 
 export const config = {
   matcher: ["/product/:slug*"],
@@ -43,10 +43,10 @@ export default async function middleware(request) {
     (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)
   );
   const image = images[0]?.url || `${SITE_URL}/icon-512.png`;
-  const title = `${product.title} | JP's Best in Town`;
+  const title = `${product.title} | DailyGrabs`;
   const description =
     product.description ||
-    `Buy ${product.title} online at JP's Best in Town. Fresh, delivered locally.`;
+    `Buy ${product.title} online at DailyGrabs. Fresh, delivered locally.`;
   const pageUrl = `${SITE_URL}/product/${product.slug}`;
   const price = product.sale_price != null ? String(product.sale_price) : "";
 
@@ -58,7 +58,7 @@ export default async function middleware(request) {
   <meta name="description" content="${esc(description)}" />
   <link rel="canonical" href="${esc(pageUrl)}" />
   <meta property="og:type" content="product" />
-  <meta property="og:site_name" content="JP's Best in Town" />
+  <meta property="og:site_name" content="DailyGrabs" />
   <meta property="og:title" content="${esc(title)}" />
   <meta property="og:description" content="${esc(description)}" />
   <meta property="og:url" content="${esc(pageUrl)}" />

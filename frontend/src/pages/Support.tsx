@@ -80,8 +80,8 @@ export default function Support() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-6 md:py-10">
       <Helmet>
-        <title>Help & support | JP's Best in Town</title>
-        <meta name="description" content="Contact JP's Best in Town support for order, delivery and refund help." />
+        <title>Help & support | DailyGrabs</title>
+        <meta name="description" content="Contact DailyGrabs support for order, delivery and refund help." />
       </Helmet>
 
       <div className="flex items-center gap-2">

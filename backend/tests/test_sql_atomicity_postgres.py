@@ -3,11 +3,11 @@ REAL Postgres. The in-memory fakes used by the rest of the suite cannot prove
 atomicity - they run one request at a time - so these fire many simultaneous
 connections at the actual functions/constraints.
 
-Skipped unless JP's Best in Town_TEST_DATABASE_URL points at a SCRATCH database that
+Skipped unless DailyGrabs_TEST_DATABASE_URL points at a SCRATCH database that
 already has supabase/schema.sql and migrations 004, 021, 027, 028, 029 and 030
 applied. Never point it at production: it inserts and deletes rows.
 
-    export JP's Best in Town_TEST_DATABASE_URL="postgresql://postgres@localhost:5432/scratch"
+    export DailyGrabs_TEST_DATABASE_URL="postgresql://postgres@localhost:5432/scratch"
     pytest tests/test_sql_atomicity_postgres.py -v
 
 Needs a role that may `set session_replication_role = replica` (a superuser),
@@ -19,9 +19,9 @@ import uuid
 
 import pytest
 
-DSN = os.environ.get("JP's Best in Town_TEST_DATABASE_URL")
+DSN = os.environ.get("DailyGrabs_TEST_DATABASE_URL")
 psycopg2 = pytest.importorskip("psycopg2")
-pytestmark = pytest.mark.skipif(not DSN, reason="JP's Best in Town_TEST_DATABASE_URL not set")
+pytestmark = pytest.mark.skipif(not DSN, reason="DailyGrabs_TEST_DATABASE_URL not set")
 
 MAX_ATTEMPTS = 5
 

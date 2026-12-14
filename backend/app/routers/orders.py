@@ -19,6 +19,25 @@ from app.core.product_service import restore_order_stock
 from app.core.rate_limit import limiter
 from app.core.dates import parse_timestamp
 
+# ---- Delivery rules (India time) ----
+# Keep these in step with frontend/src/lib/pricing.ts.
+MIN_ORDER_VALUE = 99        # minimum basket subtotal, in ₹
+FREE_DELIVERY_MIN = 499     # basket subtotal at which delivery is free, in ₹
+DELIVERY_FEE = 49           # charged below FREE_DELIVERY_MIN, in ₹
+PACKING_FEE = 10            # packing and handling, charged on every order, in ₹
+SAME_DAY_LEAD_MIN = 60      # a same-day slot must start at least this many minutes from now
+SAME_DAY_CLOSE_HOUR, SAME_DAY_CLOSE_MIN = 23, 59  # same-day orders close at 11:59 PM
+
+
+def slot_is_bookable_today(slot: str, india_now) -> bool:
+    """True when a slot on today's date is still open for booking."""
+    if (india_now.hour, india_now.minute) >= (SAME_DAY_CLOSE_HOUR, SAME_DAY_CLOSE_MIN):
+        return False
+    start_minutes = int(slot[:2]) * 60 + int(slot[3:5])
+    now_minutes = india_now.hour * 60 + india_now.minute
+    return start_minutes >= now_minutes + SAME_DAY_LEAD_MIN
+
+
 router = APIRouter()
 
 # How long a stock reservation holds before it's eligible for release by
@@ -273,16 +292,15 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
     if payload.delivery_mode == "same_day" and payload.delivery_slot not in valid_slots:
         raise HTTPException(400, "Please choose a valid same-day delivery slot.")
     if payload.delivery_mode == "same_day" and payload.delivery_slot:
-        slot_start_hour = int(payload.delivery_slot[:2])
-        if slot_start_hour <= india_now.hour:
-            raise HTTPException(400, "That delivery slot has already started. Please choose another slot.")
+        if not slot_is_bookable_today(payload.delivery_slot, india_now):
+            raise HTTPException(400, "That slot is too soon. Please choose a later slot or a future date.")
     if payload.delivery_mode == "express" and payload.delivery_slot != "within-4-hours":
         raise HTTPException(400, "Please choose the express delivery option.")
     if payload.delivery_mode == "scheduled" and payload.delivery_slot not in valid_slots:
         raise HTTPException(400, "Please choose a valid delivery slot.")
     if payload.delivery_mode == "scheduled" and payload.delivery_date == india_today.isoformat() and payload.delivery_slot:
-        if int(payload.delivery_slot[:2]) <= india_now.hour:
-            raise HTTPException(400, "That delivery slot has already started. Please choose another slot.")
+        if not slot_is_bookable_today(payload.delivery_slot, india_now):
+            raise HTTPException(400, "That slot is too soon. Please choose a later slot or a future date.")
     if payload.is_preorder and (payload.delivery_mode != "scheduled" or not payload.delivery_date or payload.delivery_date <= india_today.isoformat()):
         raise HTTPException(400, "Preorders must be scheduled for a future date.")
     if payload.delivery_mode == "express" and payload.is_preorder:
@@ -353,10 +371,12 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
 
     subtotal = round(subtotal, 2)
 
-    # Delivery charge: a basket pays ONE charge, the highest shipping_charge
-    # among its products (not the sum). Read from the products table, never
-    # from the client (see CreateOrderIn.shipping_fee).
-    shipping_fee = round(max(shipping_charges, default=0.0), 2)
+    if subtotal < MIN_ORDER_VALUE:
+        raise HTTPException(400, f"Minimum order value is ₹{MIN_ORDER_VALUE}. Add more items to continue.")
+    # One delivery fee per order, set by the basket total (not per product):
+    # free at or above FREE_DELIVERY_MIN, otherwise DELIVERY_FEE. Computed here
+    # from the products table, never from the client.
+    shipping_fee = 0.0 if subtotal >= FREE_DELIVERY_MIN else float(DELIVERY_FEE)
 
     coupon_id = None
     discount = 0.0
@@ -368,7 +388,7 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
         discount = _calculate_coupon_discount(coupon, subtotal)
         coupon_id = coupon["id"]
 
-    total = round(subtotal - discount + shipping_fee, 2)
+    total = round(subtotal - discount + shipping_fee + PACKING_FEE, 2)
     if total <= 0:
         raise HTTPException(400, "Order total must be greater than zero")
 
@@ -406,6 +426,7 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
                 "subtotal": subtotal,
                 "discount": discount,
                 "shipping_fee": shipping_fee,
+                "packing_fee": PACKING_FEE,
                 "total": total,
                 "coupon_id": coupon_id,
                 "status": "pending",

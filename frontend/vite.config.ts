@@ -17,8 +17,8 @@ export default defineConfig({
       // offline at all.
       includeAssets: ["brand-mark.svg"],
       manifest: {
-        name: "JP's Best in Town — Every Mom's Choice",
-        short_name: "JP Best in Town",
+        name: "DailyGrabs — Every Mom's Choice",
+        short_name: "DailyGrabs",
         description: "Fresh vegetables, fruits, groceries, snacks and homemade favourites.",
         start_url: "/",
         display: "standalone",

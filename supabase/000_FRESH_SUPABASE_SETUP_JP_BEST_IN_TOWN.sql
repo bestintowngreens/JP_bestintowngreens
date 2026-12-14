@@ -1,6 +1,6 @@
--- JP's Best in Town — CLEAN, FRESH SUPABASE INSTALL
+-- DailyGrabs — CLEAN, FRESH SUPABASE INSTALL
 -- Run ONCE in a brand-new, empty Supabase project's SQL Editor.
--- This is a standalone bootstrap. Do NOT run the old JP's Best in Town migration chain.
+-- This is a standalone bootstrap. Do NOT run the old DailyGrabs migration chain.
 -- It creates a new food-commerce database; it does not migrate or delete old data.
 
 create extension if not exists "uuid-ossp";
@@ -94,7 +94,7 @@ create table products (
   country_of_origin text default 'India',
   weight_kg numeric default 0.30,
   return_policy text default 'Contact support for quality or incorrect-item concerns',
-  seller_name text default 'JP''s Best in Town',
+  seller_name text default 'DailyGrabs',
   cod_available boolean default true,
   is_returnable boolean default false,
   seller_id uuid references sellers(id) on delete no action,
@@ -504,7 +504,7 @@ create policy "admin_all_payouts" on seller_payouts
 
 
 -- ============================================================================
--- JP'S BEST IN TOWN — FRESH FOOD-MARKETPLACE BASELINE
+-- DAILYGRABS — FRESH FOOD-MARKETPLACE BASELINE
 -- ============================================================================
 
 -- Food-only taxonomy. Categories are seeded below with food categories only.

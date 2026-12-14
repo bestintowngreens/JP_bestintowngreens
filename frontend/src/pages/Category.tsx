@@ -106,7 +106,7 @@ export default function CategoryPage() {
     <div className="px-4 pb-8 pt-3 md:px-6">
       <SEO
         title={`${title} - Buy Online at Best Prices`}
-        description={`Shop ${title} online at JP's Best in Town. Browse local food favourites and everyday essentials.`}
+        description={`Shop ${title} online at DailyGrabs. Browse local food favourites and everyday essentials.`}
         keywords={`${title}, buy ${title} online, local grocery delivery`}
         url={`${SITE_URL}/category/${slug}`}
       />

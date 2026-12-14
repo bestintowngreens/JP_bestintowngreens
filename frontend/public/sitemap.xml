@@ -1,37 +1,37 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://jpsbestintowngreens.vercel.app</loc>
+    <loc>https://dailygrabs.vercel.app</loc>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://jpsbestintowngreens.vercel.app/about</loc>
+    <loc>https://dailygrabs.vercel.app/about</loc>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://jpsbestintowngreens.vercel.app/terms</loc>
+    <loc>https://dailygrabs.vercel.app/terms</loc>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://jpsbestintowngreens.vercel.app/privacy</loc>
+    <loc>https://dailygrabs.vercel.app/privacy</loc>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://jpsbestintowngreens.vercel.app/shipping</loc>
+    <loc>https://dailygrabs.vercel.app/shipping</loc>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://jpsbestintowngreens.vercel.app/faqs</loc>
+    <loc>https://dailygrabs.vercel.app/faqs</loc>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://jpsbestintowngreens.vercel.app/contact</loc>
+    <loc>https://dailygrabs.vercel.app/contact</loc>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
   </url>

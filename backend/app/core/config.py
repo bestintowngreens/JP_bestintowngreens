@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     CRON_SECRET: str = ""              # auto-provisioned by Vercel when you add a `crons` entry to vercel.json — you don't set this one yourself
     BREVO_API_KEY: str = ""         # from Brevo dashboard: Settings > SMTP & API > API Keys
     BREVO_SENDER_EMAIL: str = ""    # must be a verified sender in your Brevo account — see Settings > Senders
-    BREVO_SENDER_NAME: str = "JP's Best in Town"
+    BREVO_SENDER_NAME: str = "DailyGrabs"
     ADMIN_NOTIFY_EMAIL: str = ""   # where new-order emails get sent
     TOKEN_ENCRYPTION_KEY: str = ""  # Fernet key protecting temporarily-held session tokens — see app/core/crypto.py
     TRUSTED_DEVICE_COOKIE_NAME: str = "jpbt_device"
@@ -70,7 +70,7 @@ class Settings(BaseSettings):
     CORS_ORIGINS: List[str] = [
         "http://localhost:5173",
         "https://jp-bestintowngreens-4m3v.vercel.app",
-        "https://jpsbestintowngreens.vercel.app",
+        "https://dailygrabs.vercel.app",
     ]
 
     class Config:

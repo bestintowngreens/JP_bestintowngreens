@@ -83,7 +83,7 @@ export default function InstallAppBanner() {
     <div className="fixed inset-x-3 bottom-20 z-40 mx-auto flex max-w-md items-center gap-3 rounded-card border border-border bg-white p-3 shadow-lg md:bottom-4">
       <img src="/icon-192.png" alt="" className="h-10 w-10 rounded-lg" />
       <div className="min-w-0 flex-1">
-        <p className="font-body text-sm font-semibold text-ink">Install JP's Best in Town</p>
+        <p className="font-body text-sm font-semibold text-ink">Install DailyGrabs</p>
         {deferred ? (
           <p className="font-body text-xs text-gray-500">Order faster from your home screen.</p>
         ) : (

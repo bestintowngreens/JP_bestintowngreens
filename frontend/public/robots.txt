@@ -11,4 +11,4 @@ Disallow: /orders
 Disallow: /wishlist
 Disallow: /search
 
-Sitemap: https://jpsbestintowngreens.vercel.app/sitemap.xml
+Sitemap: https://dailygrabs.vercel.app/sitemap.xml

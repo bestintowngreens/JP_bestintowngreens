@@ -1,8 +1,8 @@
-// Structured content for JP's Best in Town's static legal/info pages.
+// Structured content for DailyGrabs's static legal/info pages.
 //
 // IMPORTANT — read before publishing:
 // This is a solid, industry-standard starting draft reflecting what
-// JP's Best in Town actually does (Razorpay for payments, Supabase for data storage,
+// DailyGrabs actually does (Razorpay for payments, Supabase for data storage,
 // Brevo for email, 2Factor for SMS once live) — not generic filler. But
 // it is NOT a substitute for review by a qualified lawyer/CA, especially
 // given India's DPDP Act 2023 obligations around consent and grievance
@@ -15,12 +15,12 @@ export const termsContent = {
   title: "Terms & Conditions",
   lastUpdated: "30 August 2026",
   intro:
-    "These Terms & Conditions govern your use of JP's Best in Town and any purchase you make through it. By creating an account or placing an order, you agree to these terms.",
+    "These Terms & Conditions govern your use of DailyGrabs and any purchase you make through it. By creating an account or placing an order, you agree to these terms.",
   sections: [
     {
       heading: "Eligibility",
       content:
-        "You must be at least 18 years old and capable of entering a binding contract under Indian law to create an account or place an order on JP's Best in Town.",
+        "You must be at least 18 years old and capable of entering a binding contract under Indian law to create an account or place an order on DailyGrabs.",
     },
     {
       heading: "Account & Security",
@@ -46,7 +46,7 @@ export const termsContent = {
     {
       heading: "Payments",
       content: [
-        "Payments are processed securely through Razorpay. JP's Best in Town does not store your card, UPI, or net-banking credentials — Razorpay handles this in compliance with PCI-DSS standards.",
+        "Payments are processed securely through Razorpay. DailyGrabs does not store your card, UPI, or net-banking credentials — Razorpay handles this in compliance with PCI-DSS standards.",
       ],
     },
     {
@@ -62,17 +62,17 @@ export const termsContent = {
     {
       heading: "Third-Party Sellers",
       content:
-        "Some products are supplied and prepared by local partner sellers. JP's Best in Town coordinates customer checkout and delivery. Sellers are responsible for accurate product information, safe preparation and making each order ready for pickup.",
+        "Some products are supplied and prepared by local partner sellers. DailyGrabs coordinates customer checkout and delivery. Sellers are responsible for accurate product information, safe preparation and making each order ready for pickup.",
     },
     {
       heading: "Intellectual Property",
       content:
-        "The JP's Best in Town name, logo, and all website content (excluding third-party seller product listings) are the property of JP's Best in Town and may not be reproduced without written permission.",
+        "The DailyGrabs name, logo, and all website content (excluding third-party seller product listings) are the property of DailyGrabs and may not be reproduced without written permission.",
     },
     {
       heading: "Limitation of Liability",
       content:
-        "JP's Best in Town is not liable for indirect, incidental, or consequential damages arising from your use of the platform, to the fullest extent permitted by Indian law. Nothing in these terms limits liability that cannot be excluded under the Consumer Protection Act, 2019.",
+        "DailyGrabs is not liable for indirect, incidental, or consequential damages arising from your use of the platform, to the fullest extent permitted by Indian law. Nothing in these terms limits liability that cannot be excluded under the Consumer Protection Act, 2019.",
     },
     {
       heading: "Governing Law & Jurisdiction",
@@ -87,7 +87,7 @@ export const termsContent = {
     {
       heading: "Changes to These Terms",
       content:
-        "We may update these terms from time to time. Continued use of JP's Best in Town after changes are posted constitutes acceptance of the updated terms.",
+        "We may update these terms from time to time. Continued use of DailyGrabs after changes are posted constitutes acceptance of the updated terms.",
     },
     {
       heading: "Contact Us",
@@ -100,14 +100,14 @@ export const privacyContent = {
   title: "Privacy Policy",
   lastUpdated: "2 September 2026",
   intro:
-    "This Privacy Policy explains how JP's Best in Town (\"JP's Best in Town\", \"we\", \"us\", or \"our\") collects, uses, stores, shares and protects personal information when you access or use the JP's Best in Town website, mobile application, marketplace, products and related services (collectively, the \"Platform\"). JP's Best in Town operates an online marketplace that enables independent sellers (\"Sellers\") to offer products to customers (\"Customers\"). By using the Platform, you acknowledge that you have read and understood this Privacy Policy.",
+    "This Privacy Policy explains how DailyGrabs (\"DailyGrabs\", \"we\", \"us\", or \"our\") collects, uses, stores, shares and protects personal information when you access or use the DailyGrabs website, mobile application, marketplace, products and related services (collectively, the \"Platform\"). DailyGrabs operates an online marketplace that enables independent sellers (\"Sellers\") to offer products to customers (\"Customers\"). By using the Platform, you acknowledge that you have read and understood this Privacy Policy.",
   sections: [
     {
-      heading: "About JP's Best in Town",
+      heading: "About DailyGrabs",
       content: [
         "Legal Entity / Business Name: [PLACEHOLDER: legal business / proprietor name]",
-        "Brand: JP's Best in Town",
-        "Website: https://jpsbestintowngreens.vercel.app",
+        "Brand: DailyGrabs",
+        "Website: https://dailygrabs.vercel.app",
         "Registered Address: [PLACEHOLDER: registered business address]",
         "Email: [PLACEHOLDER: customer support email]",
         "Grievance Email: [PLACEHOLDER: customer support email]",
@@ -119,10 +119,10 @@ export const privacyContent = {
       content: [
         "Account Information: name, mobile number, email address, login/authentication information, account preferences.",
         "Order and Delivery Information: billing address, shipping/delivery address, order details, products purchased, order history, delivery and tracking information, communications relating to orders.",
-        "Payment Information: payments may be processed through third-party payment service providers such as Razorpay. JP's Best in Town may receive transaction-related information such as transaction ID, payment status, payment method, amount paid, and refund status. JP's Best in Town does not intend to store complete card numbers, CVV numbers or other payment credentials on its own servers where such information is processed directly by the payment service provider. Third-party payment providers may process information under their own privacy policies and applicable laws.",
+        "Payment Information: payments may be processed through third-party payment service providers such as Razorpay. DailyGrabs may receive transaction-related information such as transaction ID, payment status, payment method, amount paid, and refund status. DailyGrabs does not intend to store complete card numbers, CVV numbers or other payment credentials on its own servers where such information is processed directly by the payment service provider. Third-party payment providers may process information under their own privacy policies and applicable laws.",
         "Seller Information: if you register as a Seller, we may collect your name/business name, mobile number, email address, business address, PAN/GST details where applicable, bank/account settlement information, product and inventory information, seller verification information, and documents required for onboarding and compliance.",
-        "Technical Information: when you access JP's Best in Town, we may automatically collect your IP address, browser type, device information, operating system, pages visited, approximate location derived from technical information, date and time of access, referring pages, cookies and similar technologies, and error/diagnostic information.",
-        "Communications: we may retain communications between you and JP's Best in Town, including customer support conversations, emails, messages concerning orders, complaints and grievances, and seller support communications.",
+        "Technical Information: when you access DailyGrabs, we may automatically collect your IP address, browser type, device information, operating system, pages visited, approximate location derived from technical information, date and time of access, referring pages, cookies and similar technologies, and error/diagnostic information.",
+        "Communications: we may retain communications between you and DailyGrabs, including customer support conversations, emails, messages concerning orders, complaints and grievances, and seller support communications.",
       ],
     },
     {
@@ -144,21 +144,21 @@ export const privacyContent = {
         "Complying with applicable laws, regulations, court orders and government requests.",
         "Resolving disputes and enforcing our agreements.",
         "Maintaining business, tax, accounting and transaction records.",
-        "Protecting the rights, property and safety of JP's Best in Town, its users and third parties.",
+        "Protecting the rights, property and safety of DailyGrabs, its users and third parties.",
         "We aim to collect and process personal data that is reasonably necessary for the relevant purpose.",
       ],
     },
     {
       heading: "Legal Basis and Consent",
       content: [
-        "Where applicable, JP's Best in Town may process personal data based on: your consent; your request to receive products or services; performance of a contract or steps requested before entering into a contract; compliance with legal obligations; legitimate and lawful business purposes permitted under applicable law; protection against fraud, misuse and security threats; and other lawful grounds available under applicable Indian law.",
-        "Where consent is required, JP's Best in Town will seek consent through an appropriate affirmative action. You may withdraw consent where applicable. Withdrawal of consent may affect our ability to provide certain services.",
+        "Where applicable, DailyGrabs may process personal data based on: your consent; your request to receive products or services; performance of a contract or steps requested before entering into a contract; compliance with legal obligations; legitimate and lawful business purposes permitted under applicable law; protection against fraud, misuse and security threats; and other lawful grounds available under applicable Indian law.",
+        "Where consent is required, DailyGrabs will seek consent through an appropriate affirmative action. You may withdraw consent where applicable. Withdrawal of consent may affect our ability to provide certain services.",
       ],
     },
     {
       heading: "Cookies",
       content: [
-        "JP's Best in Town may use cookies and similar technologies to: keep users logged in; remember preferences; maintain shopping carts; improve website performance; understand website usage; detect security issues; and measure marketing or analytics performance.",
+        "DailyGrabs may use cookies and similar technologies to: keep users logged in; remember preferences; maintain shopping carts; improve website performance; understand website usage; detect security issues; and measure marketing or analytics performance.",
         "You may control cookies through your browser settings. Disabling certain cookies may affect Platform functionality.",
       ],
     },
@@ -170,14 +170,14 @@ export const privacyContent = {
         "Logistics Providers — necessary delivery information may be shared with courier and logistics partners.",
         "Technology and Service Providers — we may use third-party providers for hosting, databases, cloud infrastructure, email, SMS/OTP, analytics, security, customer support, and fraud prevention. Such providers may process information on our behalf.",
         "Government and Law Enforcement — we may disclose information where required or permitted by applicable law, court order, governmental direction or lawful request.",
-        "Business Transfers — if JP's Best in Town undergoes a merger, acquisition, restructuring, sale of assets or similar transaction, relevant information may be transferred as part of that transaction subject to applicable law.",
+        "Business Transfers — if DailyGrabs undergoes a merger, acquisition, restructuring, sale of assets or similar transaction, relevant information may be transferred as part of that transaction subject to applicable law.",
         "We do not sell personal data to third parties for their independent commercial use in violation of applicable law.",
       ],
     },
     {
       heading: "Seller and Customer Information",
       content:
-        "Because JP's Best in Town is a marketplace, certain information may necessarily be exchanged between Customers and Sellers to facilitate transactions. A Seller receives the order-item and preparation information needed to fulfil the product. Customer delivery addresses and phone numbers are handled by JP's Best in Town and its assigned delivery personnel, and are shared with a Seller only where operationally necessary.",
+        "Because DailyGrabs is a marketplace, certain information may necessarily be exchanged between Customers and Sellers to facilitate transactions. A Seller receives the order-item and preparation information needed to fulfil the product. Customer delivery addresses and phone numbers are handled by DailyGrabs and its assigned delivery personnel, and are shared with a Seller only where operationally necessary.",
     },
     {
       heading: "Data Retention",
@@ -189,7 +189,7 @@ export const privacyContent = {
     {
       heading: "Data Security",
       content:
-        "JP's Best in Town takes reasonable technical and organizational measures to protect personal data against unauthorized access, alteration, disclosure, loss or misuse. However, no internet transmission or electronic storage system can be guaranteed to be completely secure. Users are responsible for keeping their account credentials and OTPs confidential and must immediately notify JP's Best in Town if they suspect unauthorized access.",
+        "DailyGrabs takes reasonable technical and organizational measures to protect personal data against unauthorized access, alteration, disclosure, loss or misuse. However, no internet transmission or electronic storage system can be guaranteed to be completely secure. Users are responsible for keeping their account credentials and OTPs confidential and must immediately notify DailyGrabs if they suspect unauthorized access.",
     },
     {
       heading: "Your Rights",
@@ -201,22 +201,22 @@ export const privacyContent = {
     {
       heading: "Children's Privacy",
       content:
-        "JP's Best in Town is intended for users who are legally capable of entering into transactions under applicable law. We do not knowingly request or intentionally collect personal data from children for independent commercial transactions where such collection is prohibited by applicable law. If you believe that a child has provided personal information to JP's Best in Town improperly, please contact us.",
+        "DailyGrabs is intended for users who are legally capable of entering into transactions under applicable law. We do not knowingly request or intentionally collect personal data from children for independent commercial transactions where such collection is prohibited by applicable law. If you believe that a child has provided personal information to DailyGrabs improperly, please contact us.",
     },
     {
       heading: "Third-Party Links",
       content:
-        "The Platform may contain links to third-party websites, applications or services. JP's Best in Town is not responsible for the privacy practices, security or content of third-party services. Users should review the privacy policies of those services separately.",
+        "The Platform may contain links to third-party websites, applications or services. DailyGrabs is not responsible for the privacy practices, security or content of third-party services. Users should review the privacy policies of those services separately.",
     },
     {
       heading: "Payment Processing",
       content:
-        "JP's Best in Town may use third-party payment processors, including Razorpay, to process payments. Payment processing is subject to the payment provider's terms, security practices and applicable law. JP's Best in Town may receive transaction information necessary to confirm and manage payments but does not intentionally store complete payment credentials such as CVV numbers.",
+        "DailyGrabs may use third-party payment processors, including Razorpay, to process payments. Payment processing is subject to the payment provider's terms, security practices and applicable law. DailyGrabs may receive transaction information necessary to confirm and manage payments but does not intentionally store complete payment credentials such as CVV numbers.",
     },
     {
       heading: "Data Breach and Security Incidents",
       content:
-        "Where required by applicable law, JP's Best in Town will take appropriate steps in relation to personal-data breaches, including notification to relevant authorities and/or affected individuals where legally required.",
+        "Where required by applicable law, DailyGrabs will take appropriate steps in relation to personal-data breaches, including notification to relevant authorities and/or affected individuals where legally required.",
     },
     {
       heading: "Changes to This Privacy Policy",
@@ -239,11 +239,11 @@ export const privacyContent = {
       heading: "Contact Us",
       content: [
         "For questions concerning this Privacy Policy:",
-        "JP's Best in Town",
+        "DailyGrabs",
         "Email: [PLACEHOLDER: customer support email]",
         "Phone: [PLACEHOLDER: business support phone]",
         "Address: [PLACEHOLDER: registered business address]",
-        "Important: This Privacy Policy should be read together with JP's Best in Town's Terms & Conditions, Seller Policy, Refund/Return Policy and other applicable policies.",
+        "Important: This Privacy Policy should be read together with DailyGrabs's Terms & Conditions, Seller Policy, Refund/Return Policy and other applicable policies.",
       ],
     },
   ],
@@ -271,7 +271,7 @@ export const shippingContent = {
     {
       heading: "Serviceable Areas",
       content:
-        "Delivery is limited to the PIN codes enabled by JP's Best in Town. A PIN code outside the launch allow-list cannot be used to place an order.",
+        "Delivery is limited to the PIN codes enabled by DailyGrabs. A PIN code outside the launch allow-list cannot be used to place an order.",
     },
     {
       heading: "Delivery Status",
@@ -324,7 +324,7 @@ export const faqsContent = {
     {
       heading: "Is my payment information safe?",
       content:
-        "Yes — all payments are processed through Razorpay, a PCI-DSS compliant payment gateway. JP's Best in Town's own systems never receive or store your full card or bank details.",
+        "Yes — all payments are processed through Razorpay, a PCI-DSS compliant payment gateway. DailyGrabs's own systems never receive or store your full card or bank details.",
     },
     {
       heading: "How do I return or exchange an item?",
@@ -357,7 +357,7 @@ export const contactContent = {
     {
       heading: "Get in Touch",
       content: [
-        "JP's Best in Town ([PLACEHOLDER: legal business / proprietor name])",
+        "DailyGrabs ([PLACEHOLDER: legal business / proprietor name])",
         "Email: [PLACEHOLDER: customer support email]",
         "Phone: [PLACEHOLDER: business support phone]",
         "Address: [PLACEHOLDER: registered business address]",
@@ -382,13 +382,13 @@ export const contactContent = {
 };
 
 export const aboutContent = {
-  title: "About JP's Best in Town",
+  title: "About DailyGrabs",
   lastUpdated: "30 August 2026",
   sections: [
     {
       heading: "Who We Are",
       content:
-        "JP's Best in Town brings local families fresh vegetables, fruits, groceries, snacks and homemade favourites.",
+        "DailyGrabs brings local families fresh vegetables, fruits, groceries, snacks and homemade favourites.",
     },
     {
       heading: "Our Approach",

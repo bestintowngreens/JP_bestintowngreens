@@ -297,7 +297,7 @@ def get_product(slug: str):
     # the figure the Consumer Protection (E-Commerce) (Amendment) Rules,
     # 2026 are reported to require showing next to an announced price
     # reduction, effective 1 Jan 2027 — see
-    # JP's Best in Town_CATALOG_ARCHITECTURE_2026.md §2/§9 for why that reading is
+    # DailyGrabs_CATALOG_ARCHITECTURE_2026.md §2/§9 for why that reading is
     # flagged UNVERIFIED against the primary Gazette text (now narrowed to
     # high confidence on the separate GST-threshold question, per
     # Notification No. 9/2025-Central Tax (Rate) — the E-Commerce Rules

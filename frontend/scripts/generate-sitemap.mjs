@@ -4,7 +4,7 @@ import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const API_BASE = process.env.VITE_API_URL || "http://localhost:8000/api";
-const BASE_URL = process.env.VITE_SITE_URL || "https://jpsbestintowngreens.vercel.app";
+const BASE_URL = process.env.VITE_SITE_URL || "https://dailygrabs.vercel.app";
 
 async function fetchJSON(endpoint) {
   try {

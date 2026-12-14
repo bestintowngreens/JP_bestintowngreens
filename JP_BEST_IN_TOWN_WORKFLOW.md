@@ -1,13 +1,13 @@
-# JP's Best in Town — Product & Operations Workflow
+# DailyGrabs — Product & Operations Workflow
 
-**Brand:** JP's Best in Town  
+**Brand:** DailyGrabs  
 **Tagline:** Every Mom's Choice  
 **Launch model:** Small, PIN-code-restricted local food marketplace. The platform coordinates delivery; third-party courier integration is a later phase.
 
 
 ## Fresh infrastructure setup (important)
 
-This project is being deployed as a completely new application. Create a new Supabase project. Do not connect the old JP's Best in Town Supabase project, import its data, or run the legacy numbered JP's Best in Town migrations (including 038/039). Run only `supabase/000_FRESH_SUPABASE_SETUP_JP_BEST_IN_TOWN.sql` against the empty database. It creates the food-commerce base schema, the five food categories, a PIN-code allow-list table, delivery-slot capacity/reservation tables, and 0% commission defaults. It does not seed demo products, PIN codes, sellers, customers, or orders.
+This project is being deployed as a completely new application. Create a new Supabase project. Do not connect the old DailyGrabs Supabase project, import its data, or run the legacy numbered DailyGrabs migrations (including 038/039). Run only `supabase/000_FRESH_SUPABASE_SETUP_JP_BEST_IN_TOWN.sql` against the empty database. It creates the food-commerce base schema, the five food categories, a PIN-code allow-list table, delivery-slot capacity/reservation tables, and 0% commission defaults. It does not seed demo products, PIN codes, sellers, customers, or orders.
 
 Create a new Supabase Auth user for the first administrator, then follow the SQL comments at the bottom of the setup file to add that user's UUID to `admin_users` and `profiles`. Store the new project's URL and service-role key only in backend environment variables; never expose the service-role key in frontend code.
 
@@ -102,7 +102,7 @@ The current build validates dates, slot identifiers and product preparation lead
 6. Customer confirms receipt, or a verified courier integration can confirm it in a future phase.
 7. Once delivered, the system creates the seller payout record. Admin reviews and processes the payout.
 
-**Initial delivery model:** Manual dispatch managed by JP's Best in Town. Rapido/Porter API integration is intentionally out of scope for the first release.
+**Initial delivery model:** Manual dispatch managed by DailyGrabs. Rapido/Porter API integration is intentionally out of scope for the first release.
 
 ## 7. Commission and seller settlement
 

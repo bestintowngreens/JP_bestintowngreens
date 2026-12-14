@@ -59,7 +59,7 @@ export default function Search() {
     headingRef.current?.focus();
   }, [q]);
 
-  const title = q ? `Search: ${q} · JP's Best in Town` : "Search · JP's Best in Town";
+  const title = q ? `Search: ${q} · DailyGrabs` : "Search · DailyGrabs";
 
   let heading: string;
   if (!q) heading = "Search";

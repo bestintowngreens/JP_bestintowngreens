@@ -5,7 +5,7 @@ import { useCart } from "../hooks/useCart";
 import { useCoupon } from "../hooks/useCoupon";
 import { api } from "../lib/api";
 import { supabase } from "../lib/supabaseClient";
-import { shippingFor, subtotalOf } from "../lib/pricing";
+import { DELIVERY_FEE, FREE_DELIVERY_MIN, MIN_ORDER_VALUE, PACKING_FEE, shippingFor, slotOpenToday, subtotalOf } from "../lib/pricing";
 import { BuyNowItem, CartItem } from "../lib/types";
 import { AlertCircle, Loader2, ShieldCheck } from "lucide-react";
 import LocationFields from "../components/LocationFields";
@@ -67,7 +67,7 @@ export default function Checkout() {
   const localToday = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const tomorrow = new Date(Date.now() - new Date().getTimezoneOffset() * 60000 + 86400000).toISOString().slice(0, 10);
   const allDeliverySlots = ["09:00-12:00", "12:00-15:00", "15:00-18:00", "18:00-21:00"];
-  const availableTodaySlots = allDeliverySlots.filter((slot) => Number(slot.slice(0, 2)) > localNow.getHours());
+  const availableTodaySlots = allDeliverySlots.filter((slot) => slotOpenToday(slot));
   const [deliveryMode, setDeliveryMode] = useState<"express" | "same_day" | "scheduled">(availableTodaySlots.length ? "same_day" : "scheduled");
   const [deliveryDate, setDeliveryDate] = useState(availableTodaySlots.length ? localToday : tomorrow);
   const [deliverySlot, setDeliverySlot] = useState(availableTodaySlots[0] || "09:00-12:00");
@@ -115,7 +115,8 @@ export default function Checkout() {
   const couponCode = coupon.code;
   const shippingFee = shippingFor(items);
 
-  const total = Math.max(0, subtotal - discount + shippingFee);
+  const packingFee = items.length > 0 ? PACKING_FEE : 0;
+  const total = Math.max(0, subtotal - discount + shippingFee + packingFee);
 
   const loadRazorpayScript = () =>
     new Promise<boolean>((resolve) => {
@@ -196,7 +197,7 @@ export default function Checkout() {
         key: razorpay_key_id,
         amount,
         currency,
-        name: "JP's Best in Town",
+        name: "DailyGrabs",
         description: "Order payment",
         order_id: razorpay_order_id,
         prefill: {
@@ -339,6 +340,10 @@ export default function Checkout() {
           ) : (
             <span className="font-semibold text-teal">Free</span>
           )}
+        </div>
+        <div className="flex justify-between font-body text-sm text-muted">
+          <span>Packing &amp; handling</span>
+          <span className="font-semibold text-ink">₹{packingFee}</span>
         </div>
         <div className="flex justify-between border-t border-border pt-2 font-display text-base font-bold text-ink">
           <span>Total</span>
@@ -576,9 +581,19 @@ export default function Checkout() {
             </div>
           )}
 
+          {subtotal < MIN_ORDER_VALUE && items.length > 0 && (
+            <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 font-body text-sm text-amber-900">
+              Minimum order is ₹{MIN_ORDER_VALUE}. Add ₹{(MIN_ORDER_VALUE - subtotal).toFixed(0)} more to continue.
+            </p>
+          )}
+          {subtotal >= MIN_ORDER_VALUE && subtotal < FREE_DELIVERY_MIN && items.length > 0 && (
+            <p className="font-body text-xs text-muted">
+              Add ₹{(FREE_DELIVERY_MIN - subtotal).toFixed(0)} more for free delivery (otherwise ₹{DELIVERY_FEE}).
+            </p>
+          )}
           <button
             onClick={handlePlaceOrder}
-            disabled={placing || items.length === 0}
+            disabled={placing || items.length === 0 || subtotal < MIN_ORDER_VALUE}
             className="flex w-full items-center justify-center gap-2 rounded-full bg-brand-yellow py-3.5 font-body text-sm font-bold text-brand-ink hover:bg-brand-yellow-hover disabled:opacity-50"
           >
             {placing ? (

@@ -189,10 +189,10 @@ export default function StickyTopNav() {
         {/* ========== MOBILE LAYOUT ========== */}
         <div className="px-4 pb-2.5 pt-2.5 md:hidden">
           <div className="flex items-center gap-1.5">
-            <Link to="/" className="flex min-w-0 flex-1 items-center gap-2" aria-label="JP's Best in Town, home">
+            <Link to="/" className="flex min-w-0 flex-1 items-center gap-2" aria-label="DailyGrabs, home">
               <img src="/brand-mark.svg" alt="" width={32} height={32} className="h-8 w-8 shrink-0" />
               <span className="truncate font-display text-[17px] font-extrabold leading-tight text-brand-ink">
-                JP&apos;s Best in Town
+                JP&apos;s DailyGrabs
               </span>
             </Link>
 
@@ -271,10 +271,10 @@ export default function StickyTopNav() {
         <div className="hidden md:block">
           <div className="px-6">
             <div className="mx-auto flex h-[72px] max-w-7xl items-center gap-6">
-              <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label="JP's Best in Town, home">
+              <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label="DailyGrabs, home">
                 <img src="/brand-mark.svg" alt="" width={40} height={40} className="h-10 w-10 shrink-0" />
                 <span className="font-display text-xl font-extrabold leading-tight text-brand-ink">
-                  JP&apos;s Best in Town
+                  JP&apos;s DailyGrabs
                 </span>
               </Link>
 

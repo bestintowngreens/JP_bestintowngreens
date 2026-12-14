@@ -1,5 +1,5 @@
 /**
- * Tiny Cloudflare Worker that calls JP's Best in Town backend on a schedule for two
+ * Tiny Cloudflare Worker that calls DailyGrabs backend on a schedule for two
  * jobs that both need to run more often than Vercel Hobby's once-a-day Cron
  * allows (see backend/README.md, "Vercel cron (fallback, not effective
  * today)" — that fallback also can't invoke a POST-only endpoint anyway,

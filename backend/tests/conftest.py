@@ -1,5 +1,5 @@
 """
-Shared pytest fixtures for the JP's Best in Town backend test suite.
+Shared pytest fixtures for the DailyGrabs backend test suite.
 
 Design principle: these tests never touch real Supabase, Razorpay, Brevo,
 or Upstash. Everything that talks to an external service is mocked at the
@@ -24,8 +24,8 @@ os.environ.setdefault("RAZORPAY_KEY_SECRET", "fake_razorpay_secret")
 os.environ.setdefault("RAZORPAY_WEBHOOK_SECRET", "fake_webhook_secret")
 os.environ.setdefault("STOCK_RELEASE_SECRET", "fake_release_secret")
 os.environ.setdefault("BREVO_API_KEY", "fake_brevo_key")
-os.environ.setdefault("BREVO_SENDER_EMAIL", "test@jpsbestintowngreens.vercel.app")
-os.environ.setdefault("ADMIN_NOTIFY_EMAIL", "admin@jpsbestintowngreens.vercel.app")
+os.environ.setdefault("BREVO_SENDER_EMAIL", "test@dailygrabs.vercel.app")
+os.environ.setdefault("ADMIN_NOTIFY_EMAIL", "admin@dailygrabs.vercel.app")
 # Fernet requires a real 44-char base64 key shape, so generate one rather
 # than faking the string — an invalid key would crash crypto.py on import.
 from cryptography.fernet import Fernet  # noqa: E402

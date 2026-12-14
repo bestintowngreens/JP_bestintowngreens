@@ -460,9 +460,9 @@ export default function Login() {
       <h1 className="mb-1 font-display text-xl font-bold text-ink md:mb-2 md:text-2xl">{heading}</h1>
       <p className="mb-5 font-body text-xs text-muted md:mb-6 md:text-sm">
         {mode === "signin"
-          ? "Sign in to your JP's Best in Town account."
+          ? "Sign in to your DailyGrabs account."
           : mode === "signup"
-          ? "Join JP's Best in Town for local food and everyday essentials."
+          ? "Join DailyGrabs for local food and everyday essentials."
           : "We'll email you a link to set a new password."}
       </p>
 
@@ -636,7 +636,7 @@ export default function Login() {
       {/* Become a seller CTA */}
       <div className="mt-8 rounded-xl border border-gray-100 bg-gray-50 p-4 text-center">
         <Store size={20} className="mx-auto mb-2 text-pink" />
-        <p className="mb-1 font-body text-xs font-semibold text-gray-700 md:text-sm">Want to sell with JP's Best in Town?</p>
+        <p className="mb-1 font-body text-xs font-semibold text-gray-700 md:text-sm">Want to sell with DailyGrabs?</p>
         <p className="mb-3 font-body text-[11px] text-gray-400 md:text-xs">Join our local food marketplace</p>
         <Link
           to="/seller/register"

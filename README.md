@@ -1,4 +1,4 @@
-# JP's Best in Town
+# DailyGrabs
 
 **Every Mom's Choice**
 

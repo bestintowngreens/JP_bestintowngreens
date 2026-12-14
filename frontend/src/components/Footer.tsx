@@ -52,7 +52,7 @@ export default function Footer() {
       </div>
 
       <div className="mx-auto mt-10 flex max-w-6xl flex-col gap-4 border-t border-white/15 pt-6 sm:flex-row sm:items-center sm:justify-between">
-        <p className="font-body text-xs text-white/55">© 2026 JP's Best in Town. All prices in INR.</p>
+        <p className="font-body text-xs text-white/55">© 2026 DailyGrabs. All prices in INR.</p>
 
         <div className="flex flex-wrap items-center gap-3">
           <span className="font-body text-[11px] font-semibold uppercase tracking-wide text-white/45">

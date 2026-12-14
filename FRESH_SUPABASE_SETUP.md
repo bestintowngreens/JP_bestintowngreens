@@ -1,4 +1,4 @@
-# Fresh Supabase setup — JP's Best in Town
+# Fresh Supabase setup — DailyGrabs
 
 ## Use a completely new project
 

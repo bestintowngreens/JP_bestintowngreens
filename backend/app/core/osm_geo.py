@@ -23,7 +23,7 @@ class MapLookupError(Exception):
 
 def _user_agent() -> str:
     contact = os.environ.get("GEO_CONTACT_EMAIL", "").strip()
-    return f"JPBestInTown/1.0 ({contact})" if contact else "JPBestInTown/1.0"
+    return f"DailyGrabs/1.0 ({contact})" if contact else "DailyGrabs/1.0"
 
 
 def _get(path: str, params: dict):

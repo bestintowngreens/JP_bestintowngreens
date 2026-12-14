@@ -5,13 +5,13 @@
 // frozen into this static file rather than kept as a runtime dependency
 // so the bundle doesn't pull in the full package (flags, currencies,
 // languages, etc.) it doesn't need — this file only keeps the three
-// fields JP's Best in Town actually uses.
+// fields DailyGrabs actually uses.
 //
 // Used for:
 //  - PhoneInput's country-code dropdown (see components/PhoneInput.tsx)
 //  - Any future expansion of the address Country dropdown beyond India
 //
-// NOTE: JP's Best in Town currently ships within India only (see lib/indiaLocations.ts
+// NOTE: DailyGrabs currently ships within India only (see lib/indiaLocations.ts
 // and /shipping policy) — this dataset intentionally covers every country
 // so the *phone* country-code selector isn't artificially restricted
 // (a seller or buyer may reasonably have a non-Indian contact number),

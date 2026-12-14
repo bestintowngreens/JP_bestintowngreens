@@ -231,7 +231,7 @@ export default function ProductDetail() {
           while both components already existed fully built and unused. */}
       <SEO
         title={product.title}
-        description={product.description || `Buy ${product.title} online at JP's Best in Town. Check local availability and delivery slots.`}
+        description={product.description || `Buy ${product.title} online at DailyGrabs. Check local availability and delivery slots.`}
         image={images[0]?.url}
         url={`${SITE_URL}/product/${product.slug}`}
         type="product"

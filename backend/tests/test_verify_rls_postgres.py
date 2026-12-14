@@ -1,7 +1,7 @@
 """F-6: supabase/verify_no_public_policies.sql (run via scripts/verify_rls.py).
 
 Runs against a REAL scratch Postgres that has just been set up with the README's
-fresh-database order. Skipped unless JP's Best in Town_TEST_DATABASE_URL is set (same
+fresh-database order. Skipped unless DailyGrabs_TEST_DATABASE_URL is set (same
 requirement as test_sql_atomicity_postgres.py). Every test that breaks the
 database puts it back, so the suite can run repeatedly. Never point this at
 production: it creates and drops policies.
@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-DSN = os.environ.get("JP's Best in Town_TEST_DATABASE_URL")
+DSN = os.environ.get("DailyGrabs_TEST_DATABASE_URL")
 psycopg2 = pytest.importorskip("psycopg2")
-pytestmark = pytest.mark.skipif(not DSN, reason="JP's Best in Town_TEST_DATABASE_URL not set")
+pytestmark = pytest.mark.skipif(not DSN, reason="DailyGrabs_TEST_DATABASE_URL not set")
 
 ROOT = Path(__file__).resolve().parents[2]
 _spec = importlib.util.spec_from_file_location("verify_rls", ROOT / "backend" / "scripts" / "verify_rls.py")
@@ -140,4 +140,4 @@ def test_row_level_security_switched_off_is_caught(conn, table):
 def test_runner_exit_codes(capsys):
     assert verify_rls.main(["verify_rls.py", DSN]) == 0
     assert verify_rls.main(["verify_rls.py", "postgresql://nobody@127.0.0.1:1/none"]) == 2
-    assert verify_rls.main(["verify_rls.py"]) in (0, 2)   # 2 unless JP's Best in Town_DATABASE_URL happens to be set
+    assert verify_rls.main(["verify_rls.py"]) in (0, 2)   # 2 unless DailyGrabs_DATABASE_URL happens to be set

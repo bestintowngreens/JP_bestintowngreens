@@ -3,7 +3,7 @@ outside [0, order.total], and must not accept refund_status="refunded"
 without a razorpay_refund_id on file or supplied in the same request.
 
 Previously both fields were written straight through with no validation
-at all — see JP's Best in Town_Production_Audit.md finding F-5.
+at all — see DailyGrabs_Production_Audit.md finding F-5.
 """
 import pytest
 from tests.conftest import bearer

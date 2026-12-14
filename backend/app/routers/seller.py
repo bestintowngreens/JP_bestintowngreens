@@ -757,7 +757,7 @@ def _clean_text(value, field: str, max_len: int = 100) -> str | None:
 @router.put("/orders/{order_item_id}/fulfill")
 async def update_fulfillment(order_item_id: str, data: dict, seller=Depends(require_seller)):
     """A seller can only mark their item packed and ready for platform pickup.
-    The JP's Best in Town operations team owns the delivery handoff and marks
+    The DailyGrabs operations team owns the delivery handoff and marks
     the item shipped; customers/couriers confirm delivery."""
     sb = get_supabase()
     new_status = data.get("status")
@@ -765,7 +765,7 @@ async def update_fulfillment(order_item_id: str, data: dict, seller=Depends(requ
     if new_status == "shipped":
         raise HTTPException(
             status_code=403,
-            detail="Delivery is managed by JP's Best in Town. Mark the item packed and ready for pickup.",
+            detail="Delivery is managed by DailyGrabs. Mark the item packed and ready for pickup.",
         )
     if new_status == "delivered":
         raise HTTPException(

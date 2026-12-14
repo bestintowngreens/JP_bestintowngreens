@@ -46,7 +46,7 @@ const HELP_LINKS = [
   { href: "/shipping", label: "Shipping Policy", icon: Truck },
   { href: "/terms", label: "Terms & Conditions", icon: FileText },
   { href: "/privacy", label: "Privacy Policy", icon: ShieldCheck },
-  { href: "/about", label: "About JP's Best in Town", icon: Info },
+  { href: "/about", label: "About DailyGrabs", icon: Info },
 ];
 
 export default function Account() {

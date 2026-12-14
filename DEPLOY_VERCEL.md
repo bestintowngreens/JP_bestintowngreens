@@ -1,4 +1,4 @@
-# Deploying JP's Best in Town on a fresh Vercel setup
+# Deploying DailyGrabs on a fresh Vercel setup
 
 Two Vercel projects, both built from the same repository.
 
@@ -28,7 +28,7 @@ Two Vercel projects, both built from the same repository.
 - Vercel Hobby cron is not used: it runs only once a day.
 
 ## 5. Placeholders to replace
-Search the repo for `jpsbestintowngreens.vercel.app` and `jp-bestintowngreens.vercel.app` and replace them with the real domains before the first deploy.
+Search the repo for `dailygrabs.vercel.app` and `backdailygrabs.vercel.app` and replace them with the real domains before the first deploy.
 
 ## 6. Go-live checks
 - [ ] Serviceable and unserviceable PIN codes behave correctly.

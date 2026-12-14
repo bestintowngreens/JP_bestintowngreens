@@ -1,4 +1,4 @@
-"""Canonical product schema — the single definition of what a JP's Best in Town product
+"""Canonical product schema — the single definition of what a DailyGrabs product
 is at creation time, shared by all five creation paths:
 
     Admin form · Seller form · Admin CSV · Seller CSV · Direct JSON API
@@ -59,7 +59,7 @@ DEFAULT_COUNTRY_OF_ORIGIN = "India"  # mirrors the products.country_of_origin co
 DEFAULT_WEIGHT_KG = Decimal("0.30")  # mirrors the products.weight_kg column default
 DEFAULT_SHIPPING_CHARGE = Decimal("0")  # mirrors the products.shipping_charge column default
 NO_RETURNS_POLICY_TEXT = "Contact support for food quality or incorrect-item concerns"  # stored for non-returnable products
-PLATFORM_SELLER_NAME = "JP's Best in Town"  # mirrors the products.seller_name column default (admin-owned products)
+PLATFORM_SELLER_NAME = "DailyGrabs"  # mirrors the products.seller_name column default (admin-owned products)
 
 # ---------------------------------------------------------------------------
 # CSV column specification (the ONE official template)

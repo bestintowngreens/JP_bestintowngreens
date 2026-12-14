@@ -23,11 +23,11 @@ export default function StructuredData({ product }: ProductStructuredDataProps) 
     "@type": "Product",
     name: product.title,
     image: product.product_images?.map((img) => img.url) || [],
-    description: product.description || `Buy ${product.title} online at JP's Best in Town`,
+    description: product.description || `Buy ${product.title} online at DailyGrabs`,
     sku: product.sku || product.slug,
     brand: {
       "@type": "Brand",
-      name: product.brand || "JP's Best in Town",
+      name: product.brand || "DailyGrabs",
     },
     category: product.categories?.name || "Groceries",
     offers: {

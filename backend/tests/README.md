@@ -1,4 +1,4 @@
-# JP's Best in Town backend test suite
+# DailyGrabs backend test suite
 
 Covers the three highest-stakes areas of the app — the places where a bug
 means real money or real stock gets mishandled:
@@ -13,7 +13,7 @@ means real money or real stock gets mishandled:
 
 | `test_f2_delivery_confirmation.py` | F-2: sellers cannot mark an item delivered; customer confirmation, the signed courier webhook, the daily stale-shipment sweep, and an admin manual override are the only ways, with exactly one payout. |
 | `test_f3_coupon_per_customer.py` | F-3: the API around the per-customer coupon cap (early check, cart preview, race handling). The atomic guarantee itself is in `test_sql_atomicity_postgres.py::TestPerCustomerCouponCap`. |
-| `test_verify_rls_postgres.py` | F-6: the post-setup guard `supabase/verify_no_public_policies.sql`, against a real Postgres (needs `JP's Best in Town_TEST_DATABASE_URL`). |
+| `test_verify_rls_postgres.py` | F-6: the post-setup guard `supabase/verify_no_public_policies.sql`, against a real Postgres (needs `DailyGrabs_TEST_DATABASE_URL`). |
 
 ## Running
 

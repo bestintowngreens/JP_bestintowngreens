@@ -1,7 +1,7 @@
-# JP's Best in Town — implementation notes
+# DailyGrabs — implementation notes
 
 Brand
-- JP's Best in Town
+- DailyGrabs
 - Every Mom's Choice
 
 ## What changed

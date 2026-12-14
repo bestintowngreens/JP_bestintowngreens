@@ -15,7 +15,7 @@ interface SEOProps {
 
 export default function SEO({
   title,
-  description = "Shop fresh vegetables, fruits, groceries, snacks and homemade favourites at JP's Best in Town.",
+  description = "Shop fresh vegetables, fruits, groceries, snacks and homemade favourites at DailyGrabs.",
   keywords = "vegetables, fruits, groceries, snacks, homemade food, local delivery",
   image = `${SITE_URL}/icon-512.png`,
   url = SITE_URL,
@@ -24,7 +24,7 @@ export default function SEO({
   currency = "INR",
   noindex = false,
 }: SEOProps) {
-  const fullTitle = title.includes("JP") ? title : `${title} | JP's Best in Town`;
+  const fullTitle = title.includes("JP") ? title : `${title} | DailyGrabs`;
 
   return (
     <Helmet>

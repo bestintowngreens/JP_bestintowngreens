@@ -17,7 +17,7 @@ const HELP_LINKS = [
   { to: "/shipping", label: "Shipping Policy", icon: Truck },
   { to: "/terms", label: "Terms & Conditions", icon: FileText },
   { to: "/privacy", label: "Privacy Policy", icon: ShieldCheck },
-  { to: "/about", label: "About JP's Best in Town", icon: Info },
+  { to: "/about", label: "About DailyGrabs", icon: Info },
 ];
 
 export default function AccountLayout() {

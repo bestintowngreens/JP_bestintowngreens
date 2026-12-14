@@ -1,0 +1,299 @@
+import { FormEvent, useEffect, useState } from "react";
+import { Megaphone, Trash2 } from "lucide-react";
+import { useToast } from "../../components/admin/Toast";
+import { adminApi } from "../../lib/adminApi";
+import { friendlyError } from "../../lib/errorMessage";
+
+interface Promo {
+  id: string;
+  title: string;
+  subtitle: string | null;
+  button_text: string;
+  image_url: string | null;
+  product_slug: string | null;
+  starts_at: string | null;
+  ends_at: string | null;
+  sort_order: number;
+  is_active: boolean;
+}
+
+const EMPTY = {
+  title: "",
+  subtitle: "",
+  button_text: "Shop now",
+  product_slug: "",
+  starts_at: "",
+  ends_at: "",
+  sort_order: "0",
+};
+
+function statusOf(p: Promo) {
+  const now = Date.now();
+  if (!p.is_active) return { label: "Off", tone: "bg-gray-100 text-gray-600" };
+  if (p.starts_at && new Date(p.starts_at).getTime() > now)
+    return { label: "Scheduled", tone: "bg-amber-100 text-amber-800" };
+  if (p.ends_at && new Date(p.ends_at).getTime() <= now)
+    return { label: "Ended", tone: "bg-gray-100 text-gray-600" };
+  return { label: "Live", tone: "bg-green-100 text-green-800" };
+}
+
+const inputClass = "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
+
+export default function AdminPromotions() {
+  const toast = useToast();
+  const [items, setItems] = useState<Promo[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [form, setForm] = useState(EMPTY);
+  const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const { data } = await adminApi.get<{ items: Promo[] }>("/admin/promotions");
+      setItems(data.items ?? []);
+    } catch (err) {
+      toast.error(friendlyError(err, "Couldn't load banners"));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const liveCount = items.filter((p) => statusOf(p).label === "Live").length;
+  const toIso = (v: string) => (v ? new Date(v).toISOString() : null);
+
+  const handleCreate = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!form.title.trim()) {
+      toast.error("Add a headline for the banner");
+      return;
+    }
+    setSaving(true);
+    try {
+      await adminApi.post("/admin/promotions", {
+        title: form.title.trim(),
+        subtitle: form.subtitle.trim() || null,
+        button_text: form.button_text.trim() || "Shop now",
+        product_slug: form.product_slug.trim() || null,
+        starts_at: toIso(form.starts_at),
+        ends_at: toIso(form.ends_at),
+        sort_order: Number(form.sort_order) || 0,
+      });
+      setForm(EMPTY);
+      toast.success("Banner added. Upload its image, then switch it on.");
+      await load();
+    } catch (err) {
+      toast.error(friendlyError(err, "Couldn't add that banner"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleImage = async (id: string, file: File) => {
+    setBusyId(id);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      await adminApi.post(`/admin/promotions/${id}/image`, body);
+      toast.success("Image uploaded");
+      await load();
+    } catch (err) {
+      toast.error(friendlyError(err, "Couldn't upload that image"));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleToggle = async (p: Promo) => {
+    setBusyId(p.id);
+    try {
+      await adminApi.patch(`/admin/promotions/${p.id}`, { is_active: !p.is_active });
+      toast.success(p.is_active ? "Banner switched off" : "Banner is on");
+      await load();
+    } catch (err) {
+      toast.error(friendlyError(err, "Couldn't change that banner"));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDelete = async (p: Promo) => {
+    if (!window.confirm(`Delete the banner "${p.title}"?`)) return;
+    setBusyId(p.id);
+    try {
+      await adminApi.delete(`/admin/promotions/${p.id}`);
+      toast.success("Banner deleted");
+      await load();
+    } catch (err) {
+      toast.error(friendlyError(err, "Couldn't delete that banner"));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
+      <header className="flex items-start gap-3">
+        <Megaphone className="mt-1 h-6 w-6 text-brand-green" aria-hidden="true" />
+        <div>
+          <h1 className="text-xl font-bold">Homepage banners</h1>
+          <p className="text-sm text-gray-600">
+            Up to 3 banners can be live or scheduled at once. Currently live: {liveCount}. Use 1200×400 pixels.
+            Phones show the middle of the image, so keep words and logos in the centre. Headlines are limited to
+            50 characters and subtext to 60.
+          </p>
+        </div>
+      </header>
+
+      <form onSubmit={handleCreate} className="grid gap-3 rounded-xl border border-gray-200 bg-white p-4 md:grid-cols-2">
+        <h2 className="text-sm font-semibold md:col-span-2">Add a banner</h2>
+        <label className="space-y-1 text-sm">
+          <span className="font-medium">Headline</span>
+          <input
+            className={inputClass}
+            maxLength={50}
+            value={form.title}
+            onChange={(e) => setForm({ ...form, title: e.target.value })}
+            placeholder="Fresh vegetables, delivered today"
+          />
+        </label>
+        <label className="space-y-1 text-sm">
+          <span className="font-medium">Subtext (optional)</span>
+          <input
+            className={inputClass}
+            maxLength={60}
+            value={form.subtitle}
+            onChange={(e) => setForm({ ...form, subtitle: e.target.value })}
+          />
+        </label>
+        <label className="space-y-1 text-sm">
+          <span className="font-medium">Button text</span>
+          <input
+            className={inputClass}
+            maxLength={30}
+            value={form.button_text}
+            onChange={(e) => setForm({ ...form, button_text: e.target.value })}
+          />
+        </label>
+        <label className="space-y-1 text-sm">
+          <span className="font-medium">Product link name</span>
+          <input
+            className={inputClass}
+            value={form.product_slug}
+            onChange={(e) => setForm({ ...form, product_slug: e.target.value })}
+            placeholder="Copy from the product's address after /product/"
+          />
+        </label>
+        <label className="space-y-1 text-sm">
+          <span className="font-medium">Show from (optional)</span>
+          <input
+            type="datetime-local"
+            className={inputClass}
+            value={form.starts_at}
+            onChange={(e) => setForm({ ...form, starts_at: e.target.value })}
+          />
+        </label>
+        <label className="space-y-1 text-sm">
+          <span className="font-medium">Show until (optional)</span>
+          <input
+            type="datetime-local"
+            className={inputClass}
+            value={form.ends_at}
+            onChange={(e) => setForm({ ...form, ends_at: e.target.value })}
+          />
+        </label>
+        <label className="space-y-1 text-sm">
+          <span className="font-medium">Order (0 shows first)</span>
+          <input
+            type="number"
+            min={0}
+            max={999}
+            className={inputClass}
+            value={form.sort_order}
+            onChange={(e) => setForm({ ...form, sort_order: e.target.value })}
+          />
+        </label>
+        <div className="flex items-end">
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded-lg bg-brand-green px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            {saving ? "Adding…" : "Add banner"}
+          </button>
+        </div>
+      </form>
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold">All banners</h2>
+        {loading && <p className="text-sm text-gray-500">Loading…</p>}
+        {!loading && items.length === 0 && (
+          <p className="text-sm text-gray-500">No banners yet. Add one above.</p>
+        )}
+        {items.map((p) => {
+          const status = statusOf(p);
+          const busy = busyId === p.id;
+          return (
+            <article key={p.id} className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 md:flex-row md:items-center">
+              {p.image_url ? (
+                <img src={p.image_url} alt="" className="h-20 w-full rounded-lg object-cover md:w-44" />
+              ) : (
+                <div className="flex h-20 w-full items-center justify-center rounded-lg bg-gray-100 text-xs text-gray-500 md:w-44">
+                  No image yet
+                </div>
+              )}
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="truncate font-semibold">{p.title}</h3>
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${status.tone}`}>{status.label}</span>
+                </div>
+                <p className="truncate text-sm text-gray-600">
+                  {p.subtitle || "No subtext"} · Button: {p.button_text} · Links to: {p.product_slug ? `/product/${p.product_slug}` : "nothing"}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="cursor-pointer rounded-lg border border-gray-300 px-3 py-1.5 text-sm">
+                  {p.image_url ? "Replace image" : "Upload image"}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    disabled={busy}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) handleImage(p.id, file);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={busy || (!p.is_active && !p.image_url)}
+                  onClick={() => handleToggle(p)}
+                  title={!p.is_active && !p.image_url ? "Upload an image first" : undefined}
+                  className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm disabled:opacity-50"
+                >
+                  {p.is_active ? "Switch off" : "Switch on"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleDelete(p)}
+                  aria-label={`Delete ${p.title}`}
+                  className="rounded-lg border border-red-200 p-2 text-red-600 disabled:opacity-50"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </article>
+          );
+        })}
+      </section>
+    </div>
+  );
+}
