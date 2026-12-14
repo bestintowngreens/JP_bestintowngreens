@@ -58,7 +58,8 @@ export default function AdminDeliverySlots() {
     adminApi
       .get<{ items: Area[] }>("/admin/delivery-slot-pins")
       .then(({ data }) => {
-        const active = data.items.filter((a) => a.is_active);
+        // The endpoint already returns only PINs with an active locality.
+        const active = data.items;
         setAreas(active);
         if (active.length) setPincode(active[0].pincode);
       })
