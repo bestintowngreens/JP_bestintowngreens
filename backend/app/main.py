@@ -30,7 +30,7 @@ if settings.SENTRY_DSN:
         send_default_pii=False,  # don't auto-attach request bodies/user data to error reports; the application handles PII carefully elsewhere, no reason to also pipe it into a third-party error tracker by default
     )
 
-app = FastAPI(title="DailyGrabs API", version="0.1.0")
+app = FastAPI(title="JP Best in Town API", version="0.1.0")
 
 # Required for the @limiter.limit(...) decorators in routers/auth.py and
 # routers/coupons.py to work at all — without app.state.limiter set,

@@ -42,8 +42,8 @@ export default function Home() {
   return (
     <main className="mx-auto max-w-6xl pb-8 pt-3">
       <SEO
-        title="DailyGrabs | Every Mom's Choice"
-        description="Fresh vegetables, fruits, groceries, snacks and homemade favourites from DailyGrabs."
+        title="JP's Best in Town | Every Mom's Choice"
+        description="Fresh vegetables, fruits, groceries, snacks and homemade favourites from JP's Best in Town."
         keywords="fresh vegetables, fruits, groceries, homemade snacks, local grocery delivery"
         url={`${SITE_URL}/`}
       />
