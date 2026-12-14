@@ -78,6 +78,22 @@ interface SplitItem {
   max: number;
 }
 
+const LAST_KEY = "adminCombos:lastId";
+function readLast(): string | null {
+  try {
+    return localStorage.getItem(LAST_KEY);
+  } catch {
+    return null;
+  }
+}
+function writeLast(id: string) {
+  try {
+    localStorage.setItem(LAST_KEY, id);
+  } catch {
+    /* private mode: just don't remember */
+  }
+}
+
 function clampToStep(g: number, min: number, max: number) {
   const rounded = Math.round(g / GRAM_STEP) * GRAM_STEP;
   return Math.min(max, Math.max(min, rounded));
@@ -159,23 +175,38 @@ export default function AdminCombos() {
 
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
-  async function load() {
+  async function loadProducts() {
     try {
-      const [pr, cr] = await Promise.all([
-        adminApi.get<{ items: Product[] }>("/admin/combos/products"),
-        adminApi.get<{ items: Combo[] }>("/admin/combos"),
-      ]);
+      const pr = await adminApi.get<{ items: Product[] }>("/admin/combos/products");
       setProducts(pr.data.items);
+    } catch (err) {
+      toast.error(friendlyError(err, "Couldn't load the product list"));
+    }
+  }
+
+  async function loadCombos(): Promise<Combo[]> {
+    try {
+      const cr = await adminApi.get<{ items: Combo[] }>("/admin/combos");
       setCombos(cr.data.items);
+      return cr.data.items;
     } catch (err) {
       toast.error(friendlyError(err, "Couldn't load combos"));
+      return [];
     } finally {
       setLoading(false);
     }
   }
 
+  async function load(): Promise<Combo[]> {
+    const [, list] = await Promise.all([loadProducts(), loadCombos()]);
+    return list;
+  }
+
   useEffect(() => {
-    load();
+    load().then((list) => {
+      const last = list.find((c) => c.id === readLast()) ?? list[0];
+      if (last) applyTemplate(last);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -349,9 +380,11 @@ export default function AdminCombos() {
     try {
       if (form.id) {
         await adminApi.patch(`/admin/combos/${form.id}`, body);
+        writeLast(form.id);
         toast.success("Combo updated");
       } else {
-        await adminApi.post("/admin/combos", body);
+        const res = await adminApi.post<Combo>("/admin/combos", body);
+        writeLast(res.data.id);
         toast.success("Combo added");
       }
       setForm(EMPTY);
@@ -361,6 +394,28 @@ export default function AdminCombos() {
     } finally {
       setSaving(false);
     }
+  }
+
+  // Starts a new combo from an existing one: same products, weights and ranges,
+  // so only the grams and price need changing.
+  function applyTemplate(c: Combo) {
+    setForm({
+      id: null,
+      name: "",
+      price: "",
+      sort_order: "0",
+      is_active: false,
+      perk: c.free_herbs ? "herbs" : c.discount_pct > 0 ? (String(c.discount_pct) as Perk) : "none",
+      rows: c.items.map((i) => ({
+        product_id: i.product_id,
+        grams: String(i.grams),
+        weight: String(i.weight),
+        min: String(i.min_grams),
+        max: String(i.max_grams),
+        locked: i.is_locked,
+        free: i.is_free,
+      })),
+    });
   }
 
   function edit(c: Combo) {
@@ -424,6 +479,27 @@ export default function AdminCombos() {
 
       <section className="space-y-4 rounded-xl border bg-white p-4">
         <h2 className="font-semibold">{form.id ? "Edit combo" : "New combo"}</h2>
+
+        {!form.id && combos.length > 0 && (
+          <label className="block text-sm">
+            Start from a previous combo (products, weights and ranges carry over)
+            <select
+              className={inputClass}
+              value=""
+              onChange={(e) => {
+                const c = combos.find((x) => x.id === e.target.value);
+                if (c) applyTemplate(c);
+              }}
+            >
+              <option value="">Choose a combo to copy from</option>
+              {combos.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} · {c.items.length} products
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
         <div className="grid gap-3 sm:grid-cols-4">
           <label className="text-sm sm:col-span-2">
