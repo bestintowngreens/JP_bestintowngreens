@@ -35,9 +35,56 @@ export default function AdminProductForm() {
   const [categoryId, setCategoryId] = useState("");
   const [mrp, setMrp] = useState("");
   const [salePrice, setSalePrice] = useState("");
+  const [marketPrice, setMarketPrice] = useState("");
+  const [markupPct, setMarkupPct] = useState("");
+  const [useDefaultMarkup, setUseDefaultMarkup] = useState(true);
+  const [defaultMarkup, setDefaultMarkup] = useState(42);
+  const [approving, setApproving] = useState(false);
+  const [stockHistory, setStockHistory] = useState<
+    { field: string; before_qty: number; after_qty: number; change: number; source: string; changed_at: string }[]
+  >([]);
+
+  const loadStockHistory = () => {
+    if (!id) return;
+    adminApi
+      .get<{ items: typeof stockHistory }>(`/admin/products/${id}/stock-history`)
+      .then((r) => setStockHistory(r.data.items ?? []))
+      .catch(() => {});
+  };
   const [unitLabel, setUnitLabel] = useState("pack");
   const [packSize, setPackSize] = useState("");
   const [stockTotal, setStockTotal] = useState("");
+
+  useEffect(() => {
+    loadStockHistory();
+  }, [id]);
+
+  useEffect(() => {
+    adminApi
+      .get<{ default_markup_pct: number }>("/admin/pricing-settings")
+      .then((r) => setDefaultMarkup(r.data.default_markup_pct))
+      .catch(() => {});
+  }, []);
+
+  // Same rule as the server: market price x (1 + markup), whole rupees, half up.
+  const liveMarkup = useDefaultMarkup ? defaultMarkup : parseFloat(markupPct) || 0;
+  const liveMarket = parseFloat(marketPrice);
+  const liveSuggested = liveMarket > 0 ? Math.round((liveMarket * (100 + liveMarkup)) / 100) : null;
+
+  // Approve = set the selling price to the suggested one. The server records who did it.
+  const approveSuggested = async () => {
+    if (liveSuggested == null || !id) return;
+    setApproving(true);
+    try {
+      await adminApi.patch(`/admin/products/${id}`, { sale_price: liveSuggested });
+      setSalePrice(String(liveSuggested));
+      setMessage({ type: "success", text: `Selling price set to ₹${liveSuggested}.` });
+    } catch {
+      setMessage({ type: "error", text: "Couldn't approve that price. Check it is not above the MRP, then try again." });
+    } finally {
+      setApproving(false);
+    }
+  };
   const [stockRemaining, setStockRemaining] = useState(""); // edit mode only
   const [dispatchHours, setDispatchHours] = useState("0");
   const [isActive, setIsActive] = useState(true); // edit mode only
@@ -97,6 +144,9 @@ export default function AdminProductForm() {
       setCategoryId(p.category_id || "");
       setMrp(String(p.mrp));
       setSalePrice(String(p.sale_price));
+      setMarketPrice(p.market_price != null ? String(p.market_price) : "");
+      setMarkupPct(p.markup_pct != null ? String(p.markup_pct) : "");
+      setUseDefaultMarkup(p.markup_pct == null);
       setUnitLabel(p.unit_label || "pack");
       setPackSize(p.pack_size || "");
       setStockTotal(String(p.stock_total));
@@ -189,8 +239,12 @@ export default function AdminProductForm() {
           return_policy: isReturnable ? returnPolicy.trim() || null : "No returns or exchanges on this item",
           return_window_days: isReturnable ? parseInt(returnWindowDays, 10) || 7 : 7,
           image_urls: images.filter((img) => img.url).map((img) => img.url as string),
+          market_price: marketPrice.trim() ? parseFloat(marketPrice) : undefined,
+          markup_pct: useDefaultMarkup || !markupPct.trim() ? undefined : parseFloat(markupPct),
+          use_default_markup: useDefaultMarkup,
         });
         setMessage({ type: "success", text: "Saved." });
+        loadStockHistory();
       } else {
         const res = await adminApi.post("/admin/products", {
           title,
@@ -386,6 +440,72 @@ export default function AdminProductForm() {
             </div>
           )}
         </div>
+        {isEditMode && stockHistory.length > 0 && (
+          <div className="rounded-xl border border-border bg-white p-3">
+            <p className="mb-2 font-body text-xs font-semibold text-ink/60">Stock history (latest 30)</p>
+            <ul className="space-y-1 font-body text-xs">
+              {stockHistory.map((m, i) => (
+                <li key={i} className="flex justify-between gap-2">
+                  <span>
+                    {m.field === "stock_total" ? "Total stock" : "Remaining stock"}: {m.before_qty} → {m.after_qty}
+                  </span>
+                  <span className={m.change >= 0 ? "text-green-700" : "text-red-600"}>
+                    {m.change > 0 ? "+" : ""}
+                    {m.change} · {m.source === "admin" ? "Admin" : "Order or system"} ·{" "}
+                    {new Date(m.changed_at).toLocaleString("en-IN")}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {isEditMode && (
+          <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-white p-3">
+            <div>
+              <label className="mb-1 block font-body text-xs font-semibold text-ink/60">Market price (₹, what you pay)</label>
+              <input
+                type="number"
+                value={marketPrice}
+                onChange={(e) => setMarketPrice(e.target.value)}
+                className="w-full rounded-md border border-ink/15 px-3 py-2.5 font-mono text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-body text-xs font-semibold text-ink/60">Markup (%)</label>
+              <input
+                type="number"
+                disabled={useDefaultMarkup}
+                value={useDefaultMarkup ? "" : markupPct}
+                placeholder={`Default ${defaultMarkup}%`}
+                onChange={(e) => setMarkupPct(e.target.value)}
+                className="w-full rounded-md border border-ink/15 px-3 py-2.5 font-mono text-sm disabled:bg-ink/5"
+              />
+              <label className="mt-1 flex items-center gap-2 font-body text-xs text-ink/70">
+                <input
+                  type="checkbox"
+                  checked={useDefaultMarkup}
+                  onChange={(e) => setUseDefaultMarkup(e.target.checked)}
+                />
+                Use the default ({defaultMarkup}%)
+              </label>
+            </div>
+            <div className="col-span-2 flex items-center justify-between gap-3 rounded-lg bg-brand-green/5 p-3">
+              <div>
+                <p className="font-body text-xs text-ink/60">Suggested selling price</p>
+                <p className="font-mono text-lg font-bold">{liveSuggested == null ? "—" : `₹${liveSuggested}`}</p>
+                <p className="font-body text-[11px] text-ink/50">Current sale price: ₹{salePrice || "—"}</p>
+              </div>
+              <button
+                type="button"
+                onClick={approveSuggested}
+                disabled={approving || liveSuggested == null || liveSuggested === Math.round(parseFloat(salePrice) || 0)}
+                className="rounded-lg bg-brand-green px-3 py-2 font-body text-sm font-semibold text-white disabled:opacity-40"
+              >
+                {approving ? "Approving…" : "Approve suggested price"}
+              </button>
+            </div>
+          </div>
+        )}
         {mrp && salePrice && !validateProductPricing(parseFloat(mrp) || 0, parseFloat(salePrice) || 0) && (
           <p className="-mt-3 font-body text-[11px] text-green-700">
             {Math.round((1 - parseFloat(salePrice) / parseFloat(mrp)) * 100)}% off MRP

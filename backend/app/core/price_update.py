@@ -96,7 +96,7 @@ def parse_price_csv(content: bytes) -> list[dict[str, Any]]:
     return rows
 
 
-def apply_price_update(rows: list[dict[str, Any]], dry_run: bool) -> dict[str, Any]:
+def apply_price_update(rows: list[dict[str, Any]], dry_run: bool, actor_id: str | None = None) -> dict[str, Any]:
     """Look up each SKU, check it exists and that the mrp rule holds against the
     stored mrp, then (unless dry_run) write the prices. All-or-nothing."""
     sb = get_supabase()
@@ -136,7 +136,7 @@ def apply_price_update(rows: list[dict[str, Any]], dry_run: bool) -> dict[str, A
 
     if not dry_run:
         for item in plan:
-            update = {"sale_price": item["new_sale_price"], "mrp": item["mrp"]}
+            update = {"sale_price": item["new_sale_price"], "mrp": item["mrp"], "price_changed_by": actor_id}
             sb.table("products").update(update).eq("id", item["id"]).execute()
 
     return {
@@ -150,7 +150,7 @@ def apply_price_update(rows: list[dict[str, Any]], dry_run: bool) -> dict[str, A
     }
 
 
-async def price_update_from_upload(file: UploadFile, dry_run: bool) -> dict[str, Any]:
+async def price_update_from_upload(file: UploadFile, dry_run: bool, actor_id: str | None = None) -> dict[str, Any]:
     content = await read_csv_upload(file)
     rows = parse_price_csv(content)
-    return apply_price_update(rows, dry_run=dry_run)
+    return apply_price_update(rows, dry_run=dry_run, actor_id=actor_id)

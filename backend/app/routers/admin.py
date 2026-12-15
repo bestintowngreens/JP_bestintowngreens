@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 import csv
+from decimal import Decimal, ROUND_HALF_UP
 import io
 from app.core.service_area import invalidate_cache
 from app.core.osm_geo import MapLookupError, reverse_geocode, search_places
@@ -346,6 +347,9 @@ class ProductUpdate(BaseModel):
     is_active: bool | None = None  # publish/unpublish
     is_bestseller: bool | None = None  # feeds the home page "Bestsellers" rail
     image_urls: list[str] | None = None  # None = leave photos untouched; [] = clear all
+    market_price: float | None = None  # what you pay the supplier per selling unit
+    markup_pct: float | None = None  # this product's own markup; empty keeps the current one
+    use_default_markup: bool | None = None  # True clears the product's own markup
     is_returnable: bool | None = None
     return_policy: str | None = None
 
@@ -390,7 +394,7 @@ def get_product_for_edit(product_id: str):
 
 
 @router.patch("/products/{product_id}")
-def update_product(product_id: str, payload: ProductUpdate):
+def update_product(product_id: str, payload: ProductUpdate, admin_id: str = Depends(require_admin)):
     sb = get_supabase()
     data = payload.dict()
     # image_urls doesn't live on the `products` table — pull it out before the
@@ -401,6 +405,12 @@ def update_product(product_id: str, payload: ProductUpdate):
     # rather than defaulting to a list.
     image_urls = data.pop("image_urls", None)
     updates = {k: v for k, v in data.items() if v is not None}
+    if updates.pop("use_default_markup", None):
+        updates["markup_pct"] = None
+    if updates.get("market_price") is not None and updates["market_price"] < 0:
+        raise HTTPException(400, "Market price cannot be negative.")
+    if updates.get("markup_pct") is not None and not (0 <= updates["markup_pct"] <= 200):
+        raise HTTPException(400, "Markup must be between 0% and 200%.")
 
     if not updates and image_urls is None:
         raise HTTPException(400, "No fields to update")
@@ -418,11 +428,79 @@ def update_product(product_id: str, payload: ProductUpdate):
     validate_product_shipping_charge(updates.get("shipping_charge"))
     validate_product_images(image_urls)
 
+    # Who changed the price is stored with the change, so the price history can record it.
+    if "mrp" in updates or "sale_price" in updates:
+        updates["price_changed_by"] = admin_id
+    # Stock changes made here are recorded as admin changes in the stock history.
+    if "stock_total" in updates or "stock_remaining" in updates:
+        updates["stock_changed_by"] = admin_id
     if updates:
         sb.table("products").update(updates).eq("id", product_id).execute()
     if image_urls is not None:
         apply_image_urls(product_id, image_urls)
     return {"updated": True}
+
+
+class PricingSettingsIn(BaseModel):
+    default_markup_pct: float
+
+
+@router.get("/pricing-settings")
+def get_pricing_settings():
+    sb = get_supabase()
+    row = sb.table("pricing_settings").select("value").eq("key", "default_markup_pct").maybe_single().execute().data
+    return {"default_markup_pct": float(row["value"]) if row else 42.0}
+
+
+@router.patch("/pricing-settings")
+def update_pricing_settings(payload: PricingSettingsIn):
+    if not (0 <= payload.default_markup_pct <= 200):
+        raise HTTPException(400, "Default markup must be between 0% and 200%.")
+    sb = get_supabase()
+    sb.table("pricing_settings").upsert({"key": "default_markup_pct", "value": payload.default_markup_pct}).execute()
+    return {"default_markup_pct": payload.default_markup_pct}
+
+
+def suggested_price(market_price, markup_pct) -> int | None:
+    """Same rule as the database function suggested_sale_price: market x (1 + markup), whole rupees, half up."""
+    if market_price is None:
+        return None
+    value = Decimal(str(market_price)) * (Decimal(100) + Decimal(str(markup_pct))) / Decimal(100)
+    return int(value.quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+@router.get("/products/{product_id}/pricing")
+def product_pricing(product_id: str):
+    sb = get_supabase()
+    product = sb.table("products").select("market_price,markup_pct,sale_price").eq("id", product_id).maybe_single().execute().data
+    if not product:
+        raise HTTPException(404, "Product not found")
+    default = get_pricing_settings()["default_markup_pct"]
+    markup = float(product["markup_pct"]) if product.get("markup_pct") is not None else default
+    return {
+        "market_price": float(product["market_price"]) if product.get("market_price") is not None else None,
+        "markup_pct": markup,
+        "uses_default_markup": product.get("markup_pct") is None,
+        "default_markup_pct": default,
+        "suggested_sale_price": suggested_price(product.get("market_price"), markup),
+        "sale_price": float(product["sale_price"]),
+    }
+
+
+@router.get("/products/{product_id}/stock-history")
+def product_stock_history(product_id: str):
+    sb = get_supabase()
+    rows = (
+        sb.table("stock_movements")
+        .select("field,before_qty,after_qty,change,source,changed_at")
+        .eq("product_id", product_id)
+        .order("changed_at", desc=True)
+        .limit(30)
+        .execute()
+        .data
+        or []
+    )
+    return {"items": rows}
 
 
 class BestsellerIn(BaseModel):
@@ -1164,11 +1242,11 @@ def export_orders_csv():
 
 
 @router.post("/products/price-update")
-async def update_prices_by_sku(file: UploadFile = File(...), dry_run: bool = Query(False)):
+async def update_prices_by_sku(file: UploadFile = File(...), dry_run: bool = Query(False), admin_id: str = Depends(require_admin)):
     """Daily price update. CSV columns: sku, sale_price (required), mrp (optional).
     Only prices change. All-or-nothing. Use dry_run=true to preview first."""
     from app.core.price_update import price_update_from_upload
-    return await price_update_from_upload(file, dry_run=dry_run)
+    return await price_update_from_upload(file, dry_run=dry_run, actor_id=admin_id)
 
 
 @router.post("/products/import")
