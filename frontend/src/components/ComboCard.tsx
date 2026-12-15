@@ -54,6 +54,14 @@ export function useCountUp(target: number, ms = 900) {
   return value;
 }
 
+// The ribbon shows the strongest real reason to buy: the saving, else free herbs, else the discount.
+export function ribbonText(c: ComboView): string | null {
+  if (c.saving > 0) return `Save ₹${Math.round(c.saving)}`;
+  if (c.free_herbs) return "Free herbs";
+  if (c.discount_pct > 0) return `${c.discount_pct}% off`;
+  return null;
+}
+
 export function perkText(c: ComboView) {
   if (c.free_herbs) return "Free curry leaves and coriander";
   if (c.discount_pct > 0) return `${c.discount_pct}% below individual prices`;
@@ -62,41 +70,55 @@ export function perkText(c: ComboView) {
 
 export function ComboCard({ combo, to }: { combo: ComboView; to?: string }) {
   const price = useCountUp(combo.price);
-  const perk = perkText(combo);
+  const ribbon = ribbonText(combo);
   const totalGrams = combo.items.reduce((sum, i) => sum + i.grams, 0);
   const weight = totalGrams >= 1000 ? `${(totalGrams / 1000).toFixed(1).replace(/\.0$/, "")} kg` : `${totalGrams} g`;
+  const hasSaving = combo.individual_total > combo.price;
+
   const body = (
-    <article className="flex h-full flex-col rounded-2xl bg-white shadow-sm ring-1 ring-gray-200 transition hover:shadow-md">
-      <div className="relative">
-      <div className="aspect-[4/3] w-full overflow-hidden rounded-t-2xl bg-gradient-to-br from-brand-green to-brand-ink">
+    <article className="group flex h-full flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-gray-200 transition duration-300 hover:-translate-y-0.5 hover:shadow-lg">
+      <div className="relative aspect-square w-full overflow-hidden bg-gradient-to-br from-brand-green to-brand-ink">
         {combo.image_url ? (
-          <img src={combo.image_url} alt={combo.name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+          <img
+            src={combo.image_url}
+            alt={combo.name}
+            loading="lazy"
+            decoding="async"
+            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+          />
         ) : (
           <div className="flex h-full items-center justify-center p-4 text-center font-body text-lg font-extrabold text-white">
             {combo.name}
           </div>
         )}
-      </div>
-        {perk && (
-          <span className="absolute -bottom-3 left-3 z-10 rounded-full bg-yellow-300 px-3 py-1 text-[11px] font-extrabold text-green-900 shadow-md ring-2 ring-white">
-            {perk}
+
+        {ribbon && (
+          <span className="absolute left-0 top-3 max-w-[85%] truncate rounded-r-full bg-yellow-300 px-3 py-1 font-body text-[11px] font-extrabold uppercase tracking-wide text-green-900 shadow">
+            {ribbon}
           </span>
         )}
+
+        <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur">
+          {combo.items.length} items
+        </span>
       </div>
-      <div className="flex flex-1 flex-col gap-1 px-3 pb-3 pt-5">
-        <h3 className="line-clamp-1 font-body text-base font-bold text-gray-900">{combo.name}</h3>
-        <p className="text-xs text-gray-600">
-          {combo.items.length} items · about {weight}
-        </p>
-        <div className="mt-auto flex items-baseline gap-2 pt-1">
-          <span className="font-body text-xl font-extrabold tabular-nums text-brand-green">{rupee(price)}</span>
-          {combo.individual_total > combo.price && (
-            <span className="text-xs text-gray-500 line-through">{rupee(combo.individual_total)}</span>
-          )}
+
+      <div className="flex flex-1 flex-col gap-1 p-3">
+        <h3 className="line-clamp-2 min-h-[2.5rem] font-body text-sm font-bold leading-tight text-gray-900 md:text-base">
+          {combo.name}
+        </h3>
+        <p className="truncate text-xs text-gray-600">about {weight}</p>
+        <div className="mt-auto flex flex-wrap items-baseline gap-x-2 pt-2">
+          <span className="font-body text-lg font-extrabold tabular-nums text-brand-green md:text-xl">{rupee(price)}</span>
+          {hasSaving && <span className="text-xs text-gray-500 line-through">{rupee(combo.individual_total)}</span>}
         </div>
+        {hasSaving && (
+          <p className="text-xs font-semibold text-green-700">You save {rupee(combo.individual_total - combo.price)}</p>
+        )}
       </div>
     </article>
   );
+
   return to ? (
     <Link to={to} className="block h-full">
       {body}
