@@ -80,7 +80,7 @@ export default function Cart() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-5 md:py-8">
+    <div className="mx-auto max-w-[1800px] px-4 py-5 md:py-8">
       <h1 className="mb-4 font-display text-xl font-bold text-brand-ink md:text-2xl">
         Your cart{" "}
         <span className="font-body text-sm font-normal text-muted">

@@ -41,7 +41,7 @@ export default function Home() {
   const taglineFor = (slug: string) => categories.find((c) => c.slug === slug)?.tagline;
 
   return (
-    <main className="mx-auto max-w-6xl pb-8 pt-3">
+    <main className="mx-auto max-w-[1800px] pb-8 pt-3">
       <SEO
         title="DailyGrabs | Every Mom's Choice"
         description="Fresh vegetables, fruits, groceries, snacks and homemade favourites from DailyGrabs."

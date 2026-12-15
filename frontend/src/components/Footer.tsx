@@ -5,7 +5,7 @@ import Logo from "./Logo";
 export default function Footer() {
   return (
     <footer className="mt-12 bg-brand-ink px-4 pt-12 pb-6 text-white">
-      <div className="mx-auto grid max-w-6xl grid-cols-2 gap-8 sm:grid-cols-5">
+      <div className="mx-auto grid max-w-[1800px] grid-cols-2 gap-8 sm:grid-cols-5">
         <div className="col-span-2 sm:col-span-1">
           <Logo textOnly dark={false} textClassName="text-2xl" showTagline />
           <p className="mt-3 font-body text-xs leading-relaxed text-white/55">
@@ -51,7 +51,7 @@ export default function Footer() {
         </div>
       </div>
 
-      <div className="mx-auto mt-10 flex max-w-6xl flex-col gap-4 border-t border-white/15 pt-6 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mx-auto mt-10 flex max-w-[1800px] flex-col gap-4 border-t border-white/15 pt-6 sm:flex-row sm:items-center sm:justify-between">
         <p className="font-body text-xs text-white/55">© 2026 DailyGrabs. All prices in INR.</p>
 
         <div className="flex flex-wrap items-center gap-3">

@@ -354,7 +354,7 @@ export default function Checkout() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6">
+    <div className="mx-auto max-w-[1800px] px-4 py-6">
       <h1 className="mb-5 font-display text-2xl font-bold text-ink">Checkout</h1>
 
       {buyNow && (

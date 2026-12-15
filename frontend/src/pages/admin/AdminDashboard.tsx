@@ -104,7 +104,7 @@ export default function AdminDashboard() {
   const totalStatusCount = Object.values(data.status_breakdown).reduce((a, b) => a + b, 0) || 1;
 
   return (
-    <div className="mx-auto max-w-7xl">
+    <div className="mx-auto max-w-[1800px]">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-2xl font-bold text-ink">Dashboard</h1>
         <div className="flex gap-1 overflow-x-auto rounded-full border border-border bg-white p-1">

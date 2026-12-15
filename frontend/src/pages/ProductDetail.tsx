@@ -246,7 +246,7 @@ export default function ProductDetail() {
         }}
       />
 
-    <div className="mx-auto max-w-lg px-4 py-4 md:max-w-6xl md:py-8">
+    <div className="mx-auto max-w-lg px-4 py-4 md:max-w-[1800px] md:py-8">
       <div className="md:grid md:grid-cols-2 md:gap-10">
         {/* Images — real hover-zoom (desktop), swipe gestures + full-screen
             view (mobile), all already built in ImageGallery but never

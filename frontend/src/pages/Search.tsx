@@ -71,7 +71,7 @@ export default function Search() {
     <div className="px-4 py-5 md:px-6 md:py-8">
       <SEO noindex title={title} url={`${SITE_URL}/search`} />
 
-      <div className="mx-auto max-w-7xl">
+      <div className="mx-auto max-w-[1800px]">
         <h1
           ref={headingRef}
           tabIndex={-1}

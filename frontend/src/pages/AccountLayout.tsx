@@ -30,7 +30,7 @@ export default function AccountLayout() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-0 py-0 md:flex md:gap-8 md:px-4 md:py-8">
+    <div className="mx-auto max-w-[1800px] px-0 py-0 md:flex md:gap-8 md:px-4 md:py-8">
       {/* Desktop sidebar */}
       <aside className="hidden w-60 shrink-0 md:block">
         <div className="sticky top-24">

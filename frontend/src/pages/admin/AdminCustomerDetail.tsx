@@ -81,7 +81,7 @@ export default function AdminCustomerDetail() {
 
   if (notFound || !customer) {
     return (
-      <div className="mx-auto max-w-4xl">
+      <div className="mx-auto max-w-[1800px]">
         <Link to="/admin/customers" className="mb-4 inline-flex items-center gap-1.5 font-body text-sm font-semibold text-teal">
           <ArrowLeft size={14} /> Back to customers
         </Link>
@@ -122,7 +122,7 @@ export default function AdminCustomerDetail() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[1800px]">
       <Link to="/admin/customers" className="mb-4 inline-flex items-center gap-1.5 font-body text-sm font-semibold text-teal">
         <ArrowLeft size={14} /> Back to customers
       </Link>

@@ -304,7 +304,7 @@ export default function AdminProductRequests() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[1800px]">
       <div className="mb-6 flex items-center justify-between">
         <h1 className="font-display text-2xl font-bold text-ink">Product Requests ({requests.length})</h1>
       </div>

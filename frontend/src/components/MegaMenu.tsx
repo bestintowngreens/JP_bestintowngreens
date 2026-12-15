@@ -44,7 +44,7 @@ export default function MegaMenu({ top, onClose }: MegaMenuProps) {
         style={{ ["--menu-top" as string]: `${top}px` }}
         className="fixed inset-0 z-[60] flex flex-col md:z-40 overflow-y-auto bg-white md:inset-x-0 md:bottom-auto md:top-[var(--menu-top)] md:max-h-[75vh] md:border-b md:border-brand-line md:shadow-xl"
       >
-        <div className="flex items-center justify-between border-b border-brand-line px-4 py-3 md:mx-auto md:w-full md:max-w-6xl md:border-0 md:px-6 md:pt-5">
+        <div className="flex items-center justify-between border-b border-brand-line px-4 py-3 md:mx-auto md:w-full md:max-w-[1800px] md:border-0 md:px-6 md:pt-5">
           <h2 className="font-display text-base font-bold text-brand-ink">All categories</h2>
           <button
             type="button"
@@ -55,7 +55,7 @@ export default function MegaMenu({ top, onClose }: MegaMenuProps) {
             <X size={20} aria-hidden="true" />
           </button>
         </div>
-        <div className="p-4 md:mx-auto md:w-full md:max-w-6xl md:px-6 md:pb-6">
+        <div className="p-4 md:mx-auto md:w-full md:max-w-[1800px] md:px-6 md:pb-6">
           {failed ? (
             <p className="font-body text-sm text-muted">Categories could not be loaded. Please try again.</p>
           ) : categories === null ? (

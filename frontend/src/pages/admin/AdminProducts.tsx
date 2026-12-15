@@ -216,7 +216,7 @@ export default function AdminProducts() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("published");
   const [sortKey, setSortKey] = useState<SortKey>("created_at");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [pendingDelete, setPendingDelete] = useState<Product | null>(null);
@@ -316,6 +316,21 @@ export default function AdminProducts() {
     }
   };
 
+  const setSelectedPublished = async (active: boolean) => {
+    const ids = Array.from(selected);
+    if (ids.length === 0) return;
+    const results = await Promise.allSettled(
+      ids.map((id) => adminApi.patch(`/admin/products/${id}`, { is_active: active }))
+    );
+    const ok = results.filter((r) => r.status === "fulfilled").length;
+    const failed = results.length - ok;
+    const verb = active ? "published" : "unpublished";
+    if (failed === 0) toast.success(`${ok} product${ok === 1 ? "" : "s"} ${verb}.`);
+    else toast.error(`${ok} ${verb}, ${failed} failed. Try the failed ones again.`);
+    setSelected(new Set());
+    load();
+  };
+
   const togglePublish = async (p: Product) => {
     try {
       await adminApi.patch(`/admin/products/${p.id}`, { is_active: !p.is_active });
@@ -354,7 +369,7 @@ export default function AdminProducts() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-[1800px]">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-2xl font-bold text-ink">Products ({total})</h1>
         <div className="flex flex-wrap items-center gap-2">
@@ -455,6 +470,18 @@ export default function AdminProducts() {
           <div className="flex gap-2">
             <button onClick={() => setSelected(new Set())} className="rounded-full px-3 py-1.5 font-body text-xs font-bold text-muted hover:text-ink">
               Clear
+            </button>
+            <button
+              onClick={() => setSelectedPublished(true)}
+              className="rounded-full bg-teal px-4 py-1.5 font-body text-xs font-bold text-white"
+            >
+              Publish selected
+            </button>
+            <button
+              onClick={() => setSelectedPublished(false)}
+              className="rounded-full border border-ink/20 px-4 py-1.5 font-body text-xs font-bold text-ink"
+            >
+              Unpublish selected
             </button>
             <button
               onClick={() => setConfirmBulk(true)}

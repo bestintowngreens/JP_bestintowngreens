@@ -101,7 +101,7 @@ export default function AdminPayouts() {
   const totalPending = payouts.reduce((sum, p) => sum + p.net_amount, 0);
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-[1800px]">
       <h1 className="mb-6 font-display text-2xl font-bold text-ink">Payouts & Commission</h1>
 
       {/* Commission config */}

@@ -270,7 +270,7 @@ export default function StickyTopNav() {
         {/* ========== DESKTOP LAYOUT ========== */}
         <div className="hidden md:block">
           <div className="px-6">
-            <div className="mx-auto flex h-[72px] max-w-7xl items-center gap-6">
+            <div className="mx-auto flex h-[72px] max-w-[1800px] items-center gap-6">
               <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label="DailyGrabs, home">
                 <img src="/brand-mark.svg" alt="" width={40} height={40} className="h-10 w-10 shrink-0" />
                 <span className="font-display text-xl font-extrabold leading-tight text-brand-ink">
@@ -372,7 +372,7 @@ export default function StickyTopNav() {
 
       {/* Delivery promise: scrolls with the page (not sticky) so it never crowds the header. */}
       <div className="border-b border-brand-line bg-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap gap-2 px-4 py-2 md:px-6">
+        <div className="mx-auto flex max-w-[1800px] flex-wrap gap-2 px-4 py-2 md:px-6">
           <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-brand-page px-3 py-1 font-body text-xs font-semibold text-brand-ink">
             <Zap size={12} className="text-brand-green" aria-hidden="true" />
             Express request · within 4 hrs

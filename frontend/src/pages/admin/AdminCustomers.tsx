@@ -50,7 +50,7 @@ export default function AdminCustomers() {
   if (loading) return <BrandedLoader label="Loading customers..." />;
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="mx-auto max-w-[1800px]">
       <h1 className="mb-6 font-display text-2xl font-bold text-ink">Customers ({total})</h1>
 
       {customers.length === 0 ? (

@@ -21,7 +21,7 @@ export default function Shop() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-4 md:px-6">
+    <div className="mx-auto max-w-[1800px] px-4 py-4 md:px-6">
       <SEO
         title="Shop groceries | DailyGrabs"
         description="Browse fresh vegetables, fruits, groceries, snacks and homemade favourites."
