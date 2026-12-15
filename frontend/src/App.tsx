@@ -53,6 +53,7 @@ import AdminDeliveryAreas from "./pages/admin/AdminDeliveryAreas";
 import AdminSupport from "./pages/admin/AdminSupport";
 import AdminPromotions from "./pages/admin/AdminPromotions";
 import AdminCombos from "./pages/admin/AdminCombos";
+import AdminPricingSettings from "./pages/admin/AdminPricingSettings";
 import AdminDeliverySlots from "./pages/admin/AdminDeliverySlots";
 import AdminLogin from "./pages/admin/AdminLogin";
 import Wishlist from "./pages/Wishlist";
@@ -130,6 +131,7 @@ function AdminRoutes() {
         <Route path="support" element={<AdminSupport />} />
         <Route path="promotions" element={<AdminPromotions />} />
         <Route path="combos" element={<AdminCombos />} />
+        <Route path="pricing" element={<AdminPricingSettings />} />
         <Route path="delivery-slots" element={<AdminDeliverySlots />} />
         <Route path="products/new" element={<AdminProductForm />} />
         <Route path="products/:id/edit" element={<ProductEditOverlay />} />
