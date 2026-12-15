@@ -92,14 +92,10 @@ export default function AdminPromotions() {
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
-    if (!form.title.trim()) {
-      toast.error("Add a headline for the banner");
-      return;
-    }
     setSaving(true);
     try {
       await adminApi.post("/admin/promotions", {
-        title: form.title.trim(),
+        title: form.title.trim() || (form.combo_id ? "Combo offer" : form.product_slug ? form.product_slug.replace(/-/g, " ") : "Offer"),
         subtitle: form.subtitle.trim() || null,
         button_text: form.button_text.trim() || "Shop now",
         product_slug: form.combo_id ? null : form.product_slug.trim() || null,

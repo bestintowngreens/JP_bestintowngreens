@@ -63,25 +63,25 @@ export function ComboCard({ combo, to }: { combo: ComboView; to?: string }) {
   const price = useCountUp(combo.price);
   const perk = perkText(combo);
   const body = (
-    <article className="flex h-full flex-col rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-      <h3 className="font-body text-lg font-bold text-gray-900">{combo.name}</h3>
+    <article className="flex h-full flex-col overflow-hidden rounded-2xl bg-gradient-to-br from-brand-green to-brand-ink p-5 text-white shadow-lg">
+      <h3 className="font-body text-xl font-extrabold text-white">{combo.name}</h3>
       <div className="mt-2 flex items-baseline gap-2">
-        <span className="font-body text-3xl font-extrabold tabular-nums text-brand-green">{rupee(price)}</span>
+        <span className="font-body text-3xl font-extrabold tabular-nums text-white">{rupee(price)}</span>
         {combo.individual_total > combo.price && (
-          <span className="text-sm text-gray-500 line-through">{rupee(combo.individual_total)}</span>
+          <span className="text-sm text-white/60 line-through">{rupee(combo.individual_total)}</span>
         )}
       </div>
       {perk && (
-        <span className="mt-1 w-fit rounded-full bg-green-50 px-2 py-0.5 text-xs font-semibold text-green-800">
+        <span className="mt-2 w-fit rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold text-white">
           {perk}
         </span>
       )}
-      <ul className="mt-3 space-y-1 text-sm text-gray-700">
+      <ul className="mt-4 space-y-1.5 text-sm text-white/90">
         {combo.items.map((i) => (
           <li key={i.title} className="flex justify-between gap-2">
             <span className="truncate">{i.title}</span>
-            <span className="shrink-0 text-gray-500">
-              {i.is_free ? <b className="text-green-700">Free</b> : approxGrams(i.grams)}
+            <span className="shrink-0 text-white/70">
+              {i.is_free ? <b className="text-yellow-300">Free</b> : approxGrams(i.grams)}
             </span>
           </li>
         ))}

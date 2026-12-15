@@ -42,6 +42,7 @@ import AdminGate from "./pages/admin/AdminGate";
 import AdminShell from "./pages/admin/AdminShell";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminProductForm from "./pages/admin/AdminProductForm";
+import ProductEditOverlay from "./pages/admin/ProductEditOverlay";
 import AdminProducts from "./pages/admin/AdminProducts";
 import AdminProductRequests from "./pages/admin/AdminProductRequests";
 import AdminOrders from "./pages/admin/AdminOrders";
@@ -131,7 +132,7 @@ function AdminRoutes() {
         <Route path="combos" element={<AdminCombos />} />
         <Route path="delivery-slots" element={<AdminDeliverySlots />} />
         <Route path="products/new" element={<AdminProductForm />} />
-        <Route path="products/:id/edit" element={<AdminProductForm />} />
+        <Route path="products/:id/edit" element={<ProductEditOverlay />} />
         <Route path="orders" element={<AdminOrders />} />
         <Route path="customers" element={<AdminCustomers />} />
         <Route path="customers/:id" element={<AdminCustomerDetail />} />
