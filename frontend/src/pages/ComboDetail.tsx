@@ -40,29 +40,30 @@ export default function ComboDetail() {
   const saves = combo.individual_total - combo.price;
 
   return (
-    <div className="mx-auto max-w-xl space-y-5 p-4 pb-24">
+    <div className="mx-auto max-w-[1800px] space-y-5 p-4 pb-24 md:px-8 md:py-6">
       <Link to="/" className="text-sm text-gray-600">
         ← Back
       </Link>
       <h1 className="font-body text-2xl font-extrabold text-gray-900">{combo.name}</h1>
 
-      <section className="rounded-2xl bg-white p-5 shadow-sm">
-        <p className="text-sm text-gray-600">Combo price</p>
+      <div className="space-y-5 md:grid md:grid-cols-2 md:items-start md:gap-5 md:space-y-0">
+      <section className="rounded-2xl bg-gradient-to-br from-brand-green to-brand-ink p-6 text-white shadow-lg">
+        <p className="text-sm text-white/80">Combo price</p>
         <div className="mt-1 flex items-baseline gap-3">
-          <span className="font-body text-4xl font-extrabold tabular-nums text-brand-green">₹{Math.round(price)}</span>
+          <span className="font-body text-5xl font-extrabold tabular-nums text-white">₹{Math.round(price)}</span>
           {combo.individual_total > combo.price && (
-            <span className="text-base text-gray-500 line-through">₹{Math.round(combo.individual_total)}</span>
+            <span className="text-base text-white/60 line-through">₹{Math.round(combo.individual_total)}</span>
           )}
         </div>
-        {saves > 0 && <p className="mt-2 text-sm font-semibold text-green-800">You save ₹{Math.round(saves)}</p>}
+        {saves > 0 && <p className="mt-2 text-sm font-semibold text-yellow-300">You save ₹{Math.round(saves)}</p>}
         {perk && (
-          <span className="mt-2 inline-block rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-green-800">
+          <span className="mt-2 inline-block rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white">
             {perk}
           </span>
         )}
       </section>
 
-      <section className="rounded-2xl bg-white p-5 shadow-sm">
+      <section className="rounded-2xl bg-white p-6 shadow-sm">
         <h2 className="font-body text-lg font-bold text-gray-900">What's inside</h2>
         <ul className="mt-3 divide-y divide-gray-100">
           {combo.items.map((i) => (
@@ -78,6 +79,7 @@ export default function ComboDetail() {
           Amounts are approximate and may vary slightly.
         </p>
       </section>
+      </div>
 
       <button
         type="button"

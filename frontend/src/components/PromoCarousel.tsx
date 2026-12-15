@@ -23,6 +23,7 @@ const CSS = `
 .pz-slide.is-active{opacity:1;clip-path:circle(150% at 85% 50%);z-index:1}
 .pz-img{transform:scale(1.12);transition:transform 8s ease-out}
 .pz-slide.is-active .pz-img{transform:scale(1.02)}
+@media (max-width:639px){.pz-img,.pz-slide.is-active .pz-img{transform:none}}
 .pz-progress{position:absolute;inset:0;background:#0C831F;transform-origin:left;transform:scaleX(0);animation-name:pzFill;animation-timing-function:linear;animation-fill-mode:forwards}
 @keyframes pzFill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 .pz-frame{transform:scale(calc(0.985 + var(--sp,0.5) * 0.015));transition:transform .2s linear;will-change:transform}
@@ -190,7 +191,7 @@ export default function PromoCarousel() {
               loading={i === 0 ? "eager" : "lazy"}
               fetchPriority={i === 0 ? "high" : "auto"}
               decoding="async"
-              className="pz-img h-full w-full object-cover"
+              className="pz-img h-full w-full object-contain sm:object-cover"
             />
           ) : (
             <div

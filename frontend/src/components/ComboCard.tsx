@@ -96,3 +96,26 @@ export function ComboCard({ combo, to }: { combo: ComboView; to?: string }) {
     body
   );
 }
+
+// A short, wide strip for rails. It reads like a mini banner.
+export function ComboMiniBanner({ combo, to }: { combo: ComboView; to: string }) {
+  const price = useCountUp(combo.price);
+  const perk = perkText(combo);
+  const saves = combo.individual_total - combo.price;
+  return (
+    <Link
+      to={to}
+      className="flex h-28 w-[80vw] max-w-[380px] shrink-0 snap-start items-center justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-brand-green to-brand-ink p-4 text-white shadow-md transition hover:shadow-lg md:h-32 md:w-[380px]"
+    >
+      <div className="min-w-0">
+        <p className="truncate font-body text-base font-extrabold md:text-lg">{combo.name}</p>
+        <p className="mt-1 font-body text-2xl font-extrabold tabular-nums md:text-3xl">{rupee(price)}</p>
+        {saves > 0 && <p className="text-xs font-semibold text-yellow-300">Save {rupee(saves)}</p>}
+      </div>
+      <div className="flex shrink-0 flex-col items-end gap-2 text-right">
+        <span className="text-xs text-white/80">{combo.items.length} items</span>
+        {perk && <span className="rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold">{perk}</span>}
+      </div>
+    </Link>
+  );
+}
