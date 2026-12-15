@@ -39,7 +39,7 @@ const CSS = `
 const SHELL = "px-4 pt-4 md:px-8 md:pt-6";
 // Wide and short on desktop, taller on phones. Rounded so it reads as a card.
 const FRAME =
-  "relative aspect-[16/10] overflow-hidden rounded-2xl bg-brand-green sm:aspect-[16/8] lg:aspect-[3.2/1] shadow-sm";
+  "relative aspect-[5/2] overflow-hidden rounded-2xl bg-brand-green sm:aspect-[3/1] lg:aspect-[4/1] shadow-sm";
 
 export default function PromoCarousel() {
   const [items, setItems] = useState<Promo[]>([]);
@@ -124,7 +124,7 @@ export default function PromoCarousel() {
   if (loading) {
     return (
       <section className={SHELL} aria-hidden="true">
-        <div className="aspect-[16/10] w-full animate-pulse rounded-2xl bg-brand-line sm:aspect-[16/8] lg:aspect-[3.2/1]" />
+        <div className="aspect-[5/2] w-full animate-pulse rounded-2xl bg-brand-line sm:aspect-[3/1] lg:aspect-[4/1]" />
       </section>
     );
   }

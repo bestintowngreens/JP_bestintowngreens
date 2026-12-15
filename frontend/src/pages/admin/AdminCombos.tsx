@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Copy, Pencil, Plus, Trash2, Wand2 } from "lucide-react";
+import { Copy, ImagePlus, Pencil, Plus, Trash2, Wand2 } from "lucide-react";
 import { useToast } from "../../components/admin/Toast";
 import { adminApi } from "../../lib/adminApi";
 import { friendlyError } from "../../lib/errorMessage";
@@ -26,6 +26,7 @@ interface ComboItem {
 }
 
 interface Combo {
+  image_url?: string | null;
   id: string;
   name: string;
   price: number;
@@ -181,6 +182,18 @@ export default function AdminCombos() {
       setProducts(pr.data.items);
     } catch (err) {
       toast.error(friendlyError(err, "Couldn't load the product list"));
+    }
+  }
+
+  async function uploadComboImage(c: Combo, file: File) {
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      await adminApi.post(`/admin/combos/${c.id}/image`, body);
+      toast.success("Combo picture uploaded");
+      loadCombos();
+    } catch (err) {
+      toast.error(friendlyError(err, "Couldn't upload that picture"));
     }
   }
 
@@ -779,6 +792,19 @@ export default function AdminCombos() {
               >
                 <Copy size={14} /> Copy
               </button>
+              <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border px-3 py-1.5 text-sm hover:bg-gray-50">
+                <ImagePlus size={14} /> {c.image_url ? "Replace picture" : "Upload picture"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) uploadComboImage(c, file);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
               <button
                 type="button"
                 onClick={() => remove(c)}

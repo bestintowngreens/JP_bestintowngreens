@@ -10,6 +10,7 @@ export interface ComboItemView {
 export interface ComboView {
   id: string;
   name: string;
+  image_url?: string | null;
   price: number;
   individual_total: number;
   free_herb_value: number;
@@ -62,30 +63,36 @@ export function perkText(c: ComboView) {
 export function ComboCard({ combo, to }: { combo: ComboView; to?: string }) {
   const price = useCountUp(combo.price);
   const perk = perkText(combo);
+  const totalGrams = combo.items.reduce((sum, i) => sum + i.grams, 0);
+  const weight = totalGrams >= 1000 ? `${(totalGrams / 1000).toFixed(1).replace(/\.0$/, "")} kg` : `${totalGrams} g`;
   const body = (
-    <article className="flex h-full flex-col overflow-hidden rounded-2xl bg-gradient-to-br from-brand-green to-brand-ink p-5 text-white shadow-lg">
-      <h3 className="font-body text-xl font-extrabold text-white">{combo.name}</h3>
-      <div className="mt-2 flex items-baseline gap-2">
-        <span className="font-body text-3xl font-extrabold tabular-nums text-white">{rupee(price)}</span>
-        {combo.individual_total > combo.price && (
-          <span className="text-sm text-white/60 line-through">{rupee(combo.individual_total)}</span>
+    <article className="flex h-full flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-gray-200 transition hover:shadow-md">
+      <div className="relative aspect-[4/3] w-full overflow-hidden bg-gradient-to-br from-brand-green to-brand-ink">
+        {combo.image_url ? (
+          <img src={combo.image_url} alt={combo.name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+        ) : (
+          <div className="flex h-full items-center justify-center p-4 text-center font-body text-lg font-extrabold text-white">
+            {combo.name}
+          </div>
+        )}
+        {perk && (
+          <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-bold text-green-800">
+            {perk}
+          </span>
         )}
       </div>
-      {perk && (
-        <span className="mt-2 w-fit rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold text-white">
-          {perk}
-        </span>
-      )}
-      <ul className="mt-4 space-y-1.5 text-sm text-white/90">
-        {combo.items.map((i) => (
-          <li key={i.title} className="flex justify-between gap-2">
-            <span className="truncate">{i.title}</span>
-            <span className="shrink-0 text-white/70">
-              {i.is_free ? <b className="text-yellow-300">Free</b> : approxGrams(i.grams)}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <div className="flex flex-1 flex-col gap-1 p-3">
+        <h3 className="line-clamp-1 font-body text-base font-bold text-gray-900">{combo.name}</h3>
+        <p className="text-xs text-gray-600">
+          {combo.items.length} items · about {weight}
+        </p>
+        <div className="mt-auto flex items-baseline gap-2 pt-1">
+          <span className="font-body text-xl font-extrabold tabular-nums text-brand-green">{rupee(price)}</span>
+          {combo.individual_total > combo.price && (
+            <span className="text-xs text-gray-500 line-through">{rupee(combo.individual_total)}</span>
+          )}
+        </div>
+      </div>
     </article>
   );
   return to ? (
@@ -94,28 +101,5 @@ export function ComboCard({ combo, to }: { combo: ComboView; to?: string }) {
     </Link>
   ) : (
     body
-  );
-}
-
-// A short, wide strip for rails. It reads like a mini banner.
-export function ComboMiniBanner({ combo, to }: { combo: ComboView; to: string }) {
-  const price = useCountUp(combo.price);
-  const perk = perkText(combo);
-  const saves = combo.individual_total - combo.price;
-  return (
-    <Link
-      to={to}
-      className="flex h-28 w-[80vw] max-w-[380px] shrink-0 snap-start items-center justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-brand-green to-brand-ink p-4 text-white shadow-md transition hover:shadow-lg md:h-32 md:w-[380px]"
-    >
-      <div className="min-w-0">
-        <p className="truncate font-body text-base font-extrabold md:text-lg">{combo.name}</p>
-        <p className="mt-1 font-body text-2xl font-extrabold tabular-nums md:text-3xl">{rupee(price)}</p>
-        {saves > 0 && <p className="text-xs font-semibold text-yellow-300">Save {rupee(saves)}</p>}
-      </div>
-      <div className="flex shrink-0 flex-col items-end gap-2 text-right">
-        <span className="text-xs text-white/80">{combo.items.length} items</span>
-        {perk && <span className="rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold">{perk}</span>}
-      </div>
-    </Link>
   );
 }

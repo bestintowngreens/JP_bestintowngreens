@@ -9,9 +9,10 @@ import re
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
+from app.core.product_images import upload_product_image
 from app.core.roles import require_admin
 from app.core.supabase_client import get_supabase
 
@@ -22,7 +23,7 @@ MAX_ITEMS = 18
 GRAM_STEP = 25
 MAX_GRAMS = 50000
 DISCOUNTS = (0, 2, 3, 5)
-COMBO_COLUMNS = "id, name, price, is_active, sort_order, discount_pct, free_herbs, created_at"
+COMBO_COLUMNS = "id, name, price, is_active, sort_order, discount_pct, free_herbs, image_url, created_at"
 ITEM_SELECT = (
     "id, product_id, grams, weight, min_grams, max_grams, is_locked, is_free, "
     "products(id, title, sale_price, unit_label, pack_size, stock_remaining, deleted_at)"
@@ -157,6 +158,7 @@ def _public_view(combo: dict) -> dict:
     return {
         "id": combo["id"],
         "name": combo["name"],
+        "image_url": combo.get("image_url"),
         "price": price,
         "individual_total": round(value, 2),
         "free_herb_value": round(free_value, 2),
@@ -202,6 +204,7 @@ def _admin_view(combo: dict) -> dict:
     return {
         "id": combo["id"],
         "name": combo["name"],
+        "image_url": combo.get("image_url"),
         "price": float(combo["price"]),
         "is_active": combo["is_active"],
         "sort_order": combo["sort_order"],
@@ -338,3 +341,12 @@ def admin_delete_combo(combo_id: str):
     sb = get_supabase()
     sb.table("combos").delete().eq("id", combo_id).execute()
     return {"ok": True}
+
+
+@admin_router.post("/{combo_id}/image")
+async def upload_combo_image(combo_id: str, file: UploadFile = File(...)):
+    """Upload the picture shown on the combo card and its page."""
+    sb = get_supabase()
+    url = await upload_product_image(file, owner_folder="combos")
+    sb.table("combos").update({"image_url": url}).eq("id", combo_id).execute()
+    return {"image_url": url}

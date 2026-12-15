@@ -44,6 +44,9 @@ export default function ComboDetail() {
       <Link to="/" className="text-sm text-gray-600">
         ← Back
       </Link>
+      {combo.image_url && (
+        <img src={combo.image_url} alt={combo.name} className="h-56 w-full rounded-2xl object-cover md:h-72" />
+      )}
       <h1 className="font-body text-2xl font-extrabold text-gray-900">{combo.name}</h1>
 
       <div className="space-y-5 md:grid md:grid-cols-2 md:items-start md:gap-5 md:space-y-0">
@@ -64,7 +67,9 @@ export default function ComboDetail() {
       </section>
 
       <section className="rounded-2xl bg-white p-6 shadow-sm">
-        <h2 className="font-body text-lg font-bold text-gray-900">What's inside</h2>
+        <h2 className="font-body text-lg font-bold text-gray-900">
+          What's inside <span className="text-sm font-normal text-gray-500">· {combo.items.length} items</span>
+        </h2>
         <ul className="mt-3 divide-y divide-gray-100">
           {combo.items.map((i) => (
             <li key={i.title} className="flex justify-between gap-3 py-2 text-sm">
