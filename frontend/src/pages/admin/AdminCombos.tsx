@@ -12,6 +12,7 @@ interface Product {
   pack_size: string | null;
   stock_remaining: number;
   rate_per_kg: number | null;
+  market_rate_per_kg: number | null;
 }
 
 interface ComboItem {
@@ -63,7 +64,7 @@ interface Form {
 }
 
 const MAX_ITEMS = 18;
-const GRAM_STEP = 25;
+const GRAM_STEP = 50;
 const MAX_GRAMS = 50000;
 const HERB_GRAMS = 50;
 const TOLERANCE_RS = 10;
@@ -102,7 +103,7 @@ function clampToStep(g: number, min: number, max: number) {
 
 // Splits a budget across products in proportion to their weights. Any product
 // that would fall outside its min/max is pinned to that limit and the rest of
-// the budget is shared again. Finally it nudges amounts in 25 g steps so the
+// the budget is shared again. Finally it nudges amounts in 50 g steps so the
 // total lands as close to the budget as the steps allow.
 export function splitToBudget(items: SplitItem[], budget: number): number[] {
   const grams = items.map(() => 0);
@@ -150,6 +151,22 @@ export function splitToBudget(items: SplitItem[], budget: number): number[] {
     });
     if (best < 0) break;
     out[best] += dir * GRAM_STEP;
+  }
+  return out;
+}
+
+// Splits a whole-rupee price across items in proportion to their values, so the parts add up exactly.
+export function allocateToPrice(values: number[], price: number): number[] {
+  const total = Math.max(0, Math.round(price));
+  const sum = values.reduce((acc, v) => acc + v, 0);
+  if (sum <= 0 || total === 0) return values.map(() => 0);
+  const exact = values.map((v) => (total * v) / sum);
+  const out = exact.map((x) => Math.floor(x));
+  let left = total - out.reduce((acc, x) => acc + x, 0);
+  const order = exact.map((x, i) => ({ i, frac: x - Math.floor(x) })).sort((a, b) => b.frac - a.frac);
+  for (let k = 0; left > 0 && k < order.length; k++) {
+    out[order[k].i] += 1;
+    left--;
   }
   return out;
 }
@@ -227,6 +244,13 @@ export default function AdminCombos() {
     return productById.get(productId)?.rate_per_kg ?? null;
   }
 
+  // Cost to us: market price per kg × grams. Used for the margin line.
+  function costOf(row: Row): number {
+    const p = row.product_id ? productById.get(row.product_id) : undefined;
+    if (!p || p.market_rate_per_kg == null || row.free) return 0;
+    return ((Number(row.grams) || 0) / 1000) * p.market_rate_per_kg;
+  }
+
   function valueOf(row: Row): number {
     const rate = rateOf(row.product_id);
     const g = Number(row.grams);
@@ -235,9 +259,14 @@ export default function AdminCombos() {
 
   const target = Number(form.price) || 0;
   const discountPct = form.perk === "2" || form.perk === "3" || form.perk === "5" ? Number(form.perk) : 0;
+  const costTotal = form.rows.reduce((s, r) => s + costOf(r), 0);
+  const profit = target > 0 ? target - costTotal : 0;
+  const marginPct = target > 0 ? (profit / target) * 100 : 0;
   const pricedValue = form.rows.filter((r) => r.product_id && !r.free).reduce((s, r) => s + valueOf(r), 0);
   const suggested = Math.round(pricedValue * (1 - discountPct / 100));
   const hasPriced = pricedValue > 0;
+  // Live split: free items pay nothing, the rest share the combo price by their value.
+  const shares = allocateToPrice(form.rows.map((r) => (r.product_id && !r.free ? valueOf(r) : 0)), target);
 
   function updateRow(index: number, patch: Partial<Row>) {
     setForm((f) => ({ ...f, rows: f.rows.map((r, i) => (i === index ? { ...r, ...patch } : r)) }));
@@ -324,20 +353,28 @@ export default function AdminCombos() {
     const achieved =
       lockedValue +
       splittable.reduce((s, r, i) => s + (grams[i] / 1000) * (rateOf(r.product_id) as number), 0);
-    if (Math.abs(achieved - target) > TOLERANCE_RS) {
-      toast.error(
-        achieved < target
-          ? `Even at the max amounts this comes to ${rupees(achieved)}, below ₹${Math.round(target)}. Raise the max grams or the weights.`
-          : `Even at the min amounts this comes to ${rupees(achieved)}, above ₹${Math.round(target)}. Lower the min grams or add a cheaper product.`,
+    const gap = achieved - target;
+    const outside = Math.abs(gap) > TOLERANCE_RS;
+    // Costliest items go to the top; free items go last.
+    const valueAfter = (productId: string, g: number) => (g / 1000) * (rateOf(productId) ?? 0);
+    setForm((f) => {
+      const updated = f.rows.map((r) =>
+        byProduct.has(r.product_id) ? { ...r, grams: String(byProduct.get(r.product_id)) } : r,
       );
-      return;
+      const sorted = [...updated].sort((a, b) => {
+        const va = a.free || !a.product_id ? -1 : valueAfter(a.product_id, Number(a.grams) || 0);
+        const vb = b.free || !b.product_id ? -1 : valueAfter(b.product_id, Number(b.grams) || 0);
+        return vb - va;
+      });
+      return { ...f, price: f.price || String(Math.round(target)), rows: sorted };
+    });
+    if (outside) {
+      toast.error(
+        `Split applied, but it comes to ${rupees(achieved)} against ₹${Math.round(target)} (gap ${rupees(Math.abs(gap))}, more than ₹${TOLERANCE_RS}). You can still save; adjust the grams if you want it closer.`,
+      );
+    } else {
+      toast.success("Amounts split to the price, costliest items on top");
     }
-    setForm((f) => ({
-      ...f,
-      price: f.price || String(Math.round(target)),
-      rows: f.rows.map((r) => (byProduct.has(r.product_id) ? { ...r, grams: String(byProduct.get(r.product_id)) } : r)),
-    }));
-    toast.success("Amounts split to the price");
   }
 
   function usePriceSuggestion() {
@@ -358,7 +395,7 @@ export default function AdminCombos() {
     if (new Set(ids).size !== ids.length) return "Each product can only be added once";
     for (const r of filled) {
       const g = Number(r.grams);
-      if (!(g > 0) || g % GRAM_STEP !== 0) return "Amounts must be in steps of 25 g (for example 250, 400, 1000)";
+      if (!(g > 0) || g % GRAM_STEP !== 0) return "Amounts must be in steps of 50 g (for example 250, 400, 1000)";
       if (Number(r.min) > Number(r.max)) return "A product's min grams can't be more than its max";
     }
     return null;
@@ -657,7 +694,12 @@ export default function AdminCombos() {
                     Keep fixed
                   </label>
                   <div className="flex flex-col justify-end text-right text-xs text-gray-700">
-                    <span className="font-medium">{value > 0 ? rupees(value) : "—"}</span>
+                    <span className="text-right">
+                    <span className="block font-medium">{value > 0 ? rupees(value) : "—"}</span>
+                    {target > 0 && !row.free && value > 0 && (
+                      <span className="block text-xs text-gray-600">share {rupees(shares[i])}</span>
+                    )}
+                  </span>
                     {perkFree(row, form.perk) && <span className="text-green-700">free for customer</span>}
                   </div>
                 </div>
@@ -726,6 +768,23 @@ export default function AdminCombos() {
                 target > 0 ? ` · ${fitLine(pricedValue, target)}` : ""
               }`}
         </div>
+
+        {target > 0 && costTotal > 0 && (
+          <p className={`text-xs ${marginPct < 10 ? "text-red-600" : "text-gray-600"}`}>
+            Cost at market {rupees(costTotal)} · Profit {rupees(profit)} · Margin {marginPct.toFixed(1)}%
+            {marginPct < 10 ? " · low margin" : ""}
+            {form.rows.some((r) => r.product_id && !r.free && productById.get(r.product_id)?.market_rate_per_kg == null)
+              ? " · some items have no market price, so cost is partial"
+              : ""}
+          </p>
+        )}
+
+        {hasPriced && target > 0 && (
+          <p className="text-xs text-gray-600">
+            Split to price: {rupees(shares.reduce((acc, x) => acc + x, 0))} of {rupees(target)}
+            {shares.reduce((acc, x) => acc + x, 0) === Math.round(target) ? " · adds up exactly" : ""}
+          </p>
+        )}
 
         <div className="flex flex-wrap gap-2">
           <button

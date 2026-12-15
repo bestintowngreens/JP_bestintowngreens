@@ -20,7 +20,7 @@ router = APIRouter()
 admin_router = APIRouter(dependencies=[Depends(require_admin)])
 
 MAX_ITEMS = 18
-GRAM_STEP = 25
+GRAM_STEP = 50
 MAX_GRAMS = 50000
 DISCOUNTS = (0, 2, 3, 5)
 COMBO_COLUMNS = "id, name, price, is_active, sort_order, discount_pct, free_herbs, image_url, created_at"
@@ -90,9 +90,9 @@ def _check_items(items: List[ItemIn]) -> None:
     seen = set()
     for item in items:
         if item.grams % GRAM_STEP:
-            raise HTTPException(400, "Amounts must be in steps of 25 g.")
+            raise HTTPException(400, "Amounts must be in steps of 50 g.")
         if item.min_grams % GRAM_STEP or item.max_grams % GRAM_STEP:
-            raise HTTPException(400, "Min and max amounts must be in steps of 25 g.")
+            raise HTTPException(400, "Min and max amounts must be in steps of 50 g.")
         if item.min_grams > item.max_grams:
             raise HTTPException(400, "A product's min amount can't be more than its max.")
         pid = str(item.product_id)
@@ -243,7 +243,7 @@ def admin_product_picker():
     sb = get_supabase()
     rows = (
         sb.table("products")
-        .select("id, title, sale_price, unit_label, pack_size, stock_remaining")
+        .select("id, title, sale_price, market_price, unit_label, pack_size, stock_remaining")
         .is_("deleted_at", "null")
         .order("title")
         .execute()
@@ -253,6 +253,10 @@ def admin_product_picker():
     for r in rows:
         rate = _rate_per_kg(r)
         r["rate_per_kg"] = round(rate, 2) if rate is not None else None
+        # Cost to us per kg, from the market price. Used for the combo margin.
+        kg = _pack_kg(r.get("pack_size"))
+        mp = r.get("market_price")
+        r["market_rate_per_kg"] = round(float(mp) / kg, 2) if (mp is not None and kg) else None
     return {"items": rows}
 
 
