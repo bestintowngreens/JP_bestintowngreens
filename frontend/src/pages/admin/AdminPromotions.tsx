@@ -23,6 +23,9 @@ const EMPTY = {
   title: "",
   subtitle: "",
   button_text: "Shop now",
+  link_kind: "product",
+  link_path: "",
+  category_slug: "",
   product_slug: "",
   combo_id: "",
   starts_at: "",
@@ -88,24 +91,51 @@ export default function AdminPromotions() {
   }, []);
 
   const liveCount = items.filter((p) => statusOf(p).label === "Live").length;
-  const toIso = (v: string) => (v ? new Date(v).toISOString() : null);
+
+  const PAGE_OPTIONS = [
+    { path: "/shop", label: "Shop (all products)" },
+    { path: "/search", label: "Search" },
+    { path: "/support", label: "Support" },
+    { path: "/faqs", label: "FAQs" },
+    { path: "/returns", label: "Returns" },
+    { path: "/shipping", label: "Shipping" },
+    { path: "/about", label: "About us" },
+    { path: "/contact", label: "Contact" },
+  ];
+  const [categories, setCategories] = useState<{ slug: string; name: string }[]>([]);
+  useEffect(() => {
+    adminApi
+      .get<{ slug: string; name: string }[]>("/categories")
+      .then((r) => setCategories(Array.isArray(r.data) ? r.data : []))
+      .catch(() => setCategories([]));
+  }, []);
+
+  // The link is always a path inside the site, built from what the admin picked.
+  const linkPath = () => {
+    if (form.link_kind === "product") return form.product_slug.trim() ? `/product/${form.product_slug.trim()}` : "";
+    if (form.link_kind === "combo") return form.combo_id ? `/combo/${form.combo_id}` : "";
+    if (form.link_kind === "category") return form.category_slug ? `/category/${form.category_slug}` : "";
+    return form.link_path;
+  };
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
+    const path = linkPath();
+    if (!path) {
+      toast.error("Choose where this banner should link.");
+      return;
+    }
     setSaving(true);
     try {
       await adminApi.post("/admin/promotions", {
-        title: form.title.trim() || (form.combo_id ? "Combo offer" : form.product_slug ? form.product_slug.replace(/-/g, " ") : "Offer"),
-        subtitle: form.subtitle.trim() || null,
-        button_text: form.button_text.trim() || "Shop now",
-        product_slug: form.combo_id ? null : form.product_slug.trim() || null,
-        combo_id: form.combo_id || null,
-        starts_at: toIso(form.starts_at),
-        ends_at: toIso(form.ends_at),
+        title: path.slice(0, 50),
+        subtitle: null,
+        button_text: "Shop now",
+        link_path: path,
         sort_order: Number(form.sort_order) || 0,
       });
       setForm(EMPTY);
-      toast.success("Banner added. Upload its image, then switch it on.");
+      toast.success("Banner added. Upload its image now; it stays off until it has one.");
       await load();
     } catch (err) {
       toast.error(friendlyError(err, "Couldn't add that banner"));
@@ -173,64 +203,64 @@ export default function AdminPromotions() {
       <form onSubmit={handleCreate} className="grid gap-3 rounded-xl border border-gray-200 bg-white p-4 md:grid-cols-2">
         <h2 className="text-sm font-semibold md:col-span-2">Add a banner</h2>
         <label className="space-y-1 text-sm">
-          <span className="font-medium">Headline</span>
-          <input
+          <span className="font-medium">Banner links to</span>
+          <select
             className={inputClass}
-            maxLength={50}
-            value={form.title}
-            onChange={(e) => setForm({ ...form, title: e.target.value })}
-            placeholder="Fresh vegetables, delivered today"
-          />
+            value={form.link_kind}
+            onChange={(e) => setForm({ ...form, link_kind: e.target.value })}
+          >
+            <option value="product">A product</option>
+            <option value="combo">A combo pack</option>
+            <option value="category">A category</option>
+            <option value="page">A page (shop, support, FAQs…)</option>
+          </select>
         </label>
         <label className="space-y-1 text-sm">
-          <span className="font-medium">Subtext (optional)</span>
-          <input
-            className={inputClass}
-            maxLength={60}
-            value={form.subtitle}
-            onChange={(e) => setForm({ ...form, subtitle: e.target.value })}
-          />
-        </label>
-        <label className="space-y-1 text-sm">
-          <span className="font-medium">Button text</span>
-          <input
-            className={inputClass}
-            maxLength={30}
-            value={form.button_text}
-            onChange={(e) => setForm({ ...form, button_text: e.target.value })}
-          />
-        </label>
-        <label className="space-y-1 text-sm">
-          <span className="font-medium">Link to a combo (optional)</span>
-          <ComboPicker value={form.combo_id} onChange={(id) => setForm({ ...form, combo_id: id })} />
-        </label>
-        <label className="space-y-1 text-sm">
-          <span className="font-medium">Product link name</span>
-          <input
-            className={inputClass}
-            disabled={!!form.combo_id}
-            value={form.product_slug}
-            onChange={(e) => setForm({ ...form, product_slug: e.target.value })}
-            placeholder="Copy from the product's address after /product/"
-          />
-        </label>
-        <label className="space-y-1 text-sm">
-          <span className="font-medium">Show from (optional)</span>
-          <input
-            type="datetime-local"
-            className={inputClass}
-            value={form.starts_at}
-            onChange={(e) => setForm({ ...form, starts_at: e.target.value })}
-          />
-        </label>
-        <label className="space-y-1 text-sm">
-          <span className="font-medium">Show until (optional)</span>
-          <input
-            type="datetime-local"
-            className={inputClass}
-            value={form.ends_at}
-            onChange={(e) => setForm({ ...form, ends_at: e.target.value })}
-          />
+          <span className="font-medium">
+            {form.link_kind === "product" && "Product (its link name)"}
+            {form.link_kind === "combo" && "Combo pack"}
+            {form.link_kind === "category" && "Category"}
+            {form.link_kind === "page" && "Page"}
+          </span>
+          {form.link_kind === "product" && (
+            <input
+              className={inputClass}
+              value={form.product_slug}
+              onChange={(e) => setForm({ ...form, product_slug: e.target.value })}
+              placeholder="e.g. fresh-potato"
+            />
+          )}
+          {form.link_kind === "combo" && (
+            <ComboPicker value={form.combo_id} onChange={(id) => setForm({ ...form, combo_id: id })} />
+          )}
+          {form.link_kind === "category" && (
+            <select
+              className={inputClass}
+              value={form.category_slug}
+              onChange={(e) => setForm({ ...form, category_slug: e.target.value })}
+            >
+              <option value="">Choose a category</option>
+              {categories.map((c) => (
+                <option key={c.slug} value={c.slug}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          )}
+          {form.link_kind === "page" && (
+            <select
+              className={inputClass}
+              value={form.link_path}
+              onChange={(e) => setForm({ ...form, link_path: e.target.value })}
+            >
+              <option value="">Choose a page</option>
+              {PAGE_OPTIONS.map((o) => (
+                <option key={o.path} value={o.path}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          )}
         </label>
         <label className="space-y-1 text-sm">
           <span className="font-medium">Order (0 shows first)</span>
@@ -243,6 +273,13 @@ export default function AdminPromotions() {
             onChange={(e) => setForm({ ...form, sort_order: e.target.value })}
           />
         </label>
+        <div className="rounded-lg bg-brand-green/5 p-3 text-sm text-gray-700 md:col-span-2">
+          <p className="font-semibold text-gray-900">Image</p>
+          <p>
+            1600 × 600 px, JPG or PNG, under 1 MB. Keep the main subject in the centre, because phones crop the
+            sides. Upload it from the list below after adding the banner. The banner stays off until it has an image.
+          </p>
+        </div>
         <div className="flex items-end">
           <button
             type="submit"

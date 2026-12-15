@@ -66,8 +66,9 @@ export function ComboCard({ combo, to }: { combo: ComboView; to?: string }) {
   const totalGrams = combo.items.reduce((sum, i) => sum + i.grams, 0);
   const weight = totalGrams >= 1000 ? `${(totalGrams / 1000).toFixed(1).replace(/\.0$/, "")} kg` : `${totalGrams} g`;
   const body = (
-    <article className="flex h-full flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-gray-200 transition hover:shadow-md">
-      <div className="relative aspect-[4/3] w-full overflow-hidden bg-gradient-to-br from-brand-green to-brand-ink">
+    <article className="flex h-full flex-col rounded-2xl bg-white shadow-sm ring-1 ring-gray-200 transition hover:shadow-md">
+      <div className="relative">
+      <div className="aspect-[4/3] w-full overflow-hidden rounded-t-2xl bg-gradient-to-br from-brand-green to-brand-ink">
         {combo.image_url ? (
           <img src={combo.image_url} alt={combo.name} loading="lazy" decoding="async" className="h-full w-full object-cover" />
         ) : (
@@ -75,13 +76,14 @@ export function ComboCard({ combo, to }: { combo: ComboView; to?: string }) {
             {combo.name}
           </div>
         )}
+      </div>
         {perk && (
-          <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-bold text-green-800">
+          <span className="absolute -bottom-3 left-3 z-10 rounded-full bg-yellow-300 px-3 py-1 text-[11px] font-extrabold text-green-900 shadow-md ring-2 ring-white">
             {perk}
           </span>
         )}
       </div>
-      <div className="flex flex-1 flex-col gap-1 p-3">
+      <div className="flex flex-1 flex-col gap-1 px-3 pb-3 pt-5">
         <h3 className="line-clamp-1 font-body text-base font-bold text-gray-900">{combo.name}</h3>
         <p className="text-xs text-gray-600">
           {combo.items.length} items · about {weight}

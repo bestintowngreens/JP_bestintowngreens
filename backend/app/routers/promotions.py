@@ -19,7 +19,7 @@ admin_router = APIRouter(dependencies=[Depends(require_admin)])
 MAX_LIVE = 3
 COLUMNS = (
     "id, title, subtitle, button_text, image_url, product_id, starts_at, ends_at, "
-    "sort_order, is_active, created_at, combo_id, products(slug)"
+    "sort_order, is_active, created_at, combo_id, link_path, products(slug)"
 )
 
 
@@ -31,6 +31,7 @@ class PromoIn(BaseModel):
     combo_id: Optional[str] = Field(default=None, max_length=64)
     starts_at: Optional[datetime] = None
     ends_at: Optional[datetime] = None
+    link_path: Optional[str] = Field(default=None, max_length=200)
     sort_order: int = Field(default=0, ge=0, le=999)
 
 
@@ -42,6 +43,7 @@ class PromoPatch(BaseModel):
     combo_id: Optional[str] = Field(default=None, max_length=64)
     starts_at: Optional[datetime] = None
     ends_at: Optional[datetime] = None
+    link_path: Optional[str] = Field(default=None, max_length=200)
     sort_order: Optional[int] = Field(default=None, ge=0, le=999)
     is_active: Optional[bool] = None
 
@@ -132,7 +134,7 @@ def _public(row: dict) -> dict:
         product = product[0] if product else None
     combo_id = row.get("combo_id")
     slug = (product or {}).get("slug") if product else None
-    link_to = f"/combo/{combo_id}" if combo_id else (f"/product/{slug}" if slug else None)
+    link_to = row.get("link_path") or (f"/combo/{combo_id}" if combo_id else (f"/product/{slug}" if slug else None))
     return {
         "id": row["id"],
         "title": row["title"],
@@ -177,6 +179,16 @@ def list_all_promotions():
     return {"items": [_public(r) for r in rows]}
 
 
+def _clean_path(value: Optional[str]) -> Optional[str]:
+    """A banner can link anywhere on the site, as long as it is a path inside the site."""
+    if value is None or not value.strip():
+        return None
+    v = value.strip()
+    if not v.startswith("/") or v.startswith("//") or " " in v or len(v) > 200:
+        raise HTTPException(400, "Use a link inside the site, such as /shop or /category/vegetables.")
+    return v
+
+
 @admin_router.post("", status_code=201)
 def create_promotion(payload: PromoIn):
     sb = get_supabase()
@@ -195,6 +207,7 @@ def create_promotion(payload: PromoIn):
         "starts_at": starts.isoformat() if starts else None,
         "ends_at": ends.isoformat() if ends else None,
         "sort_order": data.get("sort_order", 0),
+        "link_path": _clean_path(data.get("link_path")),
         # New banners start off. Upload an image, then switch them on.
         "is_active": False,
     }
@@ -225,6 +238,11 @@ def update_promotion(promo_id: str, payload: PromoPatch):
         updates["product_id"] = _product_id_for(sb, data["product_slug"])
         if updates["product_id"]:
             updates["combo_id"] = None
+    if "link_path" in data:
+        updates["link_path"] = _clean_path(data["link_path"])
+        if updates["link_path"]:
+            updates["combo_id"] = None
+            updates["product_id"] = None
     if "sort_order" in data and data["sort_order"] is not None:
         updates["sort_order"] = data["sort_order"]
     if "starts_at" in data or "ends_at" in data:
