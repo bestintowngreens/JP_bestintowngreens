@@ -4,6 +4,7 @@ import json
 import razorpay
 from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, Header
+from uuid import UUID
 from pydantic import BaseModel, Field
 from app.core.service_area import locate
 from app.core.supabase_client import get_supabase
@@ -394,23 +395,35 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
         )
 
     from app.routers.combos import _load, _public_view
+    merged_packs: dict[str, int] = {}
     for pack in payload.packs:
-        if pack.quantity > settings.MAX_QTY_PER_LINE:
+        try:
+            pack_id = str(UUID(pack.combo_id))
+        except ValueError:
+            raise HTTPException(400, "A pack in your bag is not valid. Please update your bag.")
+        merged_packs[pack_id] = merged_packs.get(pack_id, 0) + pack.quantity
+    if len(payload.items) + len(merged_packs) > settings.MAX_ORDER_LINES:
+        raise HTTPException(
+            400,
+            f"An order can have at most {settings.MAX_ORDER_LINES} different items. Please split it into smaller orders.",
+        )
+    for pack_id, pack_qty in merged_packs.items():
+        if pack_qty > settings.MAX_QTY_PER_LINE:
             raise HTTPException(400, f"You can order at most {settings.MAX_QTY_PER_LINE} of one pack at a time.")
-        loaded = _load(sb, combo_id=pack.combo_id, active_only=True)
+        loaded = _load(sb, combo_id=pack_id, active_only=True)
         if not loaded:
             raise HTTPException(400, "A pack in your bag is no longer available. Please update your bag.")
         view = _public_view(loaded[0])
         if not view["available"] or view["price"] <= 0:
             raise HTTPException(400, f"'{view['name']}' is not available right now.")
-        subtotal += view["price"] * pack.quantity
+        subtotal += view["price"] * pack_qty
         verified_items.append(
             {
                 "product_id": None,
-                "combo_id": pack.combo_id,
+                "combo_id": pack_id,
                 "title_snapshot": f"{view['name']} (pack)",
                 "price_snapshot": view["price"],
-                "quantity": pack.quantity,
+                "quantity": pack_qty,
                 "pack_size_snapshot": "pack",
                 "unit_label_snapshot": "pack",
                 "pack_contents": view["items"],

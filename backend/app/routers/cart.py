@@ -51,10 +51,20 @@ def _resolve_purchasable(sb, product_id: str) -> int:
 
 
 def _resolve_pack(sb, combo_id: str) -> None:
-    """A pack must exist, be live, and have a price. Packs are pre-order, so
-    there is no stock check here."""
-    combo = sb.table("combos").select("id, is_active, price").eq("id", combo_id).maybe_single().execute()
-    if not combo or not combo.data or not combo.data.get("is_active") or float(combo.data.get("price") or 0) <= 0:
+    """A pack must exist, be live, have a price and have every product in it still
+    available. Packs are pre-order, so there is no stock check here."""
+    from uuid import UUID
+    from app.routers.combos import _load, _public_view
+
+    try:
+        UUID(combo_id)
+    except ValueError:
+        raise HTTPException(404, "This pack is not available right now")
+    loaded = _load(sb, combo_id=combo_id, active_only=True)
+    if not loaded:
+        raise HTTPException(404, "This pack is not available right now")
+    view = _public_view(loaded[0])
+    if not view["available"] or view["price"] <= 0:
         raise HTTPException(404, "This pack is not available right now")
 
 

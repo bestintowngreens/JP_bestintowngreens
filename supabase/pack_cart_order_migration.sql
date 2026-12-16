@@ -12,8 +12,13 @@ create unique index if not exists cart_items_user_combo_uniq
 
 -- Orders: pack lines keep the pack ID and a snapshot of its contents at order time.
 alter table public.order_items alter column product_id drop not null;
-alter table public.order_items add column if not exists combo_id uuid references public.combos(id) on delete set null;
+-- No foreign key here: past orders keep the pack id and snapshot even if the pack is later deleted.
+alter table public.order_items add column if not exists combo_id uuid;
+alter table public.order_items drop constraint if exists order_items_combo_id_fkey;
 alter table public.order_items add column if not exists pack_contents jsonb;
 alter table public.order_items drop constraint if exists order_items_one_kind_chk;
 alter table public.order_items add constraint order_items_one_kind_chk
   check (product_id is not null or combo_id is not null);
+
+-- Make the new columns visible to the API straight away.
+notify pgrst, 'reload schema';

@@ -11,6 +11,7 @@ import { BuyNowItem, CartItem } from "../lib/types";
 import { AlertCircle, Loader2, ShieldCheck } from "lucide-react";
 import LocationFields from "../components/LocationFields";
 import MapPinPicker from "../components/MapPinPicker";
+import { useLocation as useSharedLocation } from "../context/LocationContext";
 import PhoneInput, { isPhoneIncomplete } from "../components/PhoneInput";
 
 declare global {
@@ -54,6 +55,12 @@ export default function Checkout() {
   // A new address needs a map pin: the server only delivers to a pinned spot inside the service area.
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
   const [showMap, setShowMap] = useState(false);
+  // The location the customer already shared counts as the pin. A pin they set here overrides it.
+  const { location: sharedLocation } = useSharedLocation();
+  const effectivePin =
+    pin ?? (sharedLocation && sharedLocation.lat != null && sharedLocation.lng != null
+      ? { lat: sharedLocation.lat, lng: sharedLocation.lng }
+      : null);
 
   const [address, setAddress] = useState<AddressForm>({
     full_name: "",
@@ -157,7 +164,7 @@ export default function Checkout() {
       }
     }
 
-    if ((addingNew || !addressId) && !pin) {
+    if ((addingNew || !addressId) && !effectivePin) {
       setError("Please pin your exact delivery location on the map.");
       return;
     }
@@ -168,7 +175,7 @@ export default function Checkout() {
         const { data: userData } = await supabase.auth.getUser();
         const { data: addressRow, error: addressErr } = await supabase
           .from("addresses")
-          .insert({ ...address, lat: pin?.lat ?? null, lng: pin?.lng ?? null, user_id: userData.user?.id, is_default: savedAddresses.length === 0 })
+          .insert({ ...address, lat: effectivePin?.lat ?? null, lng: effectivePin?.lng ?? null, user_id: userData.user?.id, is_default: savedAddresses.length === 0 })
           .select()
           .single();
         if (addressErr) throw addressErr;
@@ -402,6 +409,14 @@ export default function Checkout() {
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-ink text-[11px] font-bold text-white">1</span>
               <h2 className="text-sm font-bold text-ink">When would you like it delivered?</h2>
             </div>
+            {hasPacks ? (
+              <div className="space-y-2 p-4">
+                <p className="text-sm font-bold text-ink">
+                  {new Date(packDate + "T00:00:00").toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}, 9 AM to 12 PM
+                </p>
+                <p className="text-xs text-muted">{PACK_CUTOFF_NOTE}</p>
+              </div>
+            ) : (
             <div className="space-y-3 p-4">
               <div className="grid gap-2 sm:grid-cols-3">
                 <button type="button" onClick={() => { setDeliveryMode("express"); setDeliveryDate(localToday); setDeliverySlot("within-4-hours"); }}
@@ -443,6 +458,7 @@ export default function Checkout() {
                 *Express is a delivery request, subject to stock and local delivery capacity. Preorders are scheduled for the date and slot selected.
               </p>
             </div>
+            )}
           </div>
 
           {/* Delivery address */}
@@ -519,13 +535,13 @@ export default function Checkout() {
                   <button
                     type="button"
                     onClick={() => setShowMap(true)}
-                    className={`w-full rounded-xl border px-3 py-2.5 font-body text-sm font-semibold ${pin ? "border-emerald-700 bg-green-50 text-green-800" : "border-pink text-pink"}`}
+                    className={`w-full rounded-xl border px-3 py-2.5 font-body text-sm font-semibold ${effectivePin ? "border-emerald-700 bg-green-50 text-green-800" : "border-pink text-pink"}`}
                   >
-                    {pin ? "Location pinned · change pin" : "Pin exact delivery location on map *"}
+                    {effectivePin ? "Location pinned · change pin" : "Pin exact delivery location on map *"}
                   </button>
                   <MapPinPicker
                     isOpen={showMap}
-                    start={pin}
+                    start={effectivePin}
                     accuracy={null}
                     onClose={() => setShowMap(false)}
                     onConfirm={async (point) => {
