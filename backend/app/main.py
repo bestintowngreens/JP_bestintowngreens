@@ -15,6 +15,7 @@ from app.routers import delivery_areas
 from app.routers import support
 from app.routers import promotions
 from app.routers import combos
+from app.routers import push as push_routes
 from app.routers.seller import router as seller_router
 from app.routers.admin_sellers import router as admin_sellers_router
 
@@ -69,6 +70,8 @@ app.include_router(promotions.router, prefix="/api/promotions", tags=["promotion
 app.include_router(promotions.admin_router, prefix="/api/admin/promotions", tags=["admin-promotions"])
 app.include_router(combos.router, prefix="/api/combos", tags=["combos"])
 app.include_router(combos.admin_router, prefix="/api/admin/combos", tags=["admin-combos"])
+app.include_router(push_routes.router, prefix="/api/push", tags=["push"])
+app.include_router(push_routes.admin_router, prefix="/api/admin/push", tags=["admin-push"])
 
 
 @app.get("/api/health")

@@ -911,6 +911,8 @@ def _finalize_paid_order(sb, order_data: dict, user_id: str | None) -> None:
     (gateway-initiated), so an order confirmed by either path gets
     identical treatment.
     """
+    from app.core.push import notify_order
+    notify_order(sb, order_data["id"], "placed")
     # Stock was already atomically reserved (decremented) at order-creation
     # time — see decrement_stock() called from create_order — specifically
     # to close the race window where two concurrent checkouts could both

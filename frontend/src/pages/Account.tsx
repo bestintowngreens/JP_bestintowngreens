@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import MapPinPicker from "../components/MapPinPicker";
+import PushToggle from "../components/PushToggle";
 import SavedAddressMap from "../components/SavedAddressMap";
 import { getPreciseLocation } from "../lib/preciseLocation";
 import { reverseGeocode } from "../lib/reverseGeocode";
@@ -352,6 +353,7 @@ export default function Account() {
 
   return (
     <div className="px-4 py-6 md:py-10">
+      <PushToggle />
       {/* Profile summary */}
       <div className="mb-6 border border-border bg-white p-5">
         <div className="flex items-start justify-between gap-2">

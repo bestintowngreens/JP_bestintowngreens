@@ -14,5 +14,6 @@ cryptography
 sentry-sdk==1.45.0
 slowapi
 redis==5.0.1
+pywebpush==1.14.0
 requests==2.32.3
 shapely==2.0.6

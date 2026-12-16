@@ -1,3 +1,4 @@
+import BroadcastPanel from "../../components/admin/BroadcastPanel";
 import { FormEvent, useEffect, useState } from "react";
 import { Megaphone, Trash2 } from "lucide-react";
 import { useToast } from "../../components/admin/Toast";
@@ -189,6 +190,7 @@ export default function AdminPromotions() {
 
   return (
     <div className="mx-auto max-w-[1800px] space-y-6 p-4 md:p-6">
+      <BroadcastPanel />
       <header className="flex items-start gap-3">
         <Megaphone className="mt-1 h-6 w-6 text-brand-green" aria-hidden="true" />
         <div>

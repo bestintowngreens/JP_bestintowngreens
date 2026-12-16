@@ -859,6 +859,9 @@ def update_order_status(order_id: str, payload: OrderStatusUpdate):
         restore_order_stock(sb, cancel_items)
     else:
         sb.table("orders").update(updates).eq("id", order_id).execute()
+    if updates.get("status") in ("shipped", "delivered"):
+        from app.core.push import notify_order
+        notify_order(sb, order_id, "out_for_delivery" if updates["status"] == "shipped" else "delivered")
     if updates.get("status") == "cancelled":
         # An unpaid order that is cancelled gives its delivery slot back.
         after = sb.table("orders").select("payment_status,delivery_date").eq("id", order_id).maybe_single().execute()

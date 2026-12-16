@@ -15,6 +15,8 @@ export default defineConfig({
       // risk showing stale prices or "in stock" on something that's since
       // sold out, which is worse than the page just not being available
       // offline at all.
+      // Adds the push and notification-click handlers to the generated service worker.
+      workbox: { importScripts: ["/push-sw.js"] },
       includeAssets: ["brand-mark.svg"],
       manifest: {
         name: "DailyGrabs — Every Mom's Choice",
