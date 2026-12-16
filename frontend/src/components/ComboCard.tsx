@@ -65,7 +65,7 @@ export function ribbonText(c: ComboView): string | null {
 }
 
 export function perkText(c: ComboView) {
-  if (c.free_herbs) return "Free curry leaves and coriander";
+  if (c.free_herbs) return "Free herbs";
   if (c.discount_pct > 0) return `${c.discount_pct}% below individual prices`;
   return null;
 }

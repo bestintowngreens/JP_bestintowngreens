@@ -14,12 +14,14 @@ from pydantic import BaseModel, Field
 
 from app.core.product_images import upload_product_image
 from app.core.roles import require_admin
+from app.core.product_visibility import is_publicly_visible
 from app.core.supabase_client import get_supabase
 
 router = APIRouter()
 admin_router = APIRouter(dependencies=[Depends(require_admin)])
 
 MAX_ITEMS = 18
+MAX_FREE = 3
 GRAM_STEP = 50
 MAX_GRAMS = 50000
 DISCOUNTS = (0, 2, 3, 5)
@@ -34,8 +36,8 @@ class ItemIn(BaseModel):
     product_id: UUID
     grams: int = Field(gt=0, le=MAX_GRAMS)
     weight: int = Field(default=2, ge=1, le=5)
-    min_grams: int = Field(default=100, ge=0, le=MAX_GRAMS)
-    max_grams: int = Field(default=2000, ge=0, le=MAX_GRAMS)
+    min_grams: int = Field(default=0, ge=0, le=MAX_GRAMS)
+    max_grams: int = Field(default=MAX_GRAMS, ge=0, le=MAX_GRAMS)
     is_locked: bool = False
     is_free: bool = False
 
@@ -87,6 +89,8 @@ def _check_items(items: List[ItemIn]) -> None:
         raise HTTPException(400, "Add at least one product to the combo.")
     if len(items) > MAX_ITEMS:
         raise HTTPException(400, f"A combo can have up to {MAX_ITEMS} products.")
+    if sum(1 for i in items if i.is_free) > MAX_FREE:
+        raise HTTPException(400, f"A combo can have up to {MAX_FREE} freebies.")
     seen = set()
     for item in items:
         if item.grams % GRAM_STEP:
@@ -103,10 +107,10 @@ def _check_items(items: List[ItemIn]) -> None:
 
 def _check_products(sb, items: List[ItemIn]) -> None:
     ids = [str(i.product_id) for i in items]
-    rows = sb.table("products").select("id, deleted_at").in_("id", ids).execute().data or []
-    live = {str(r["id"]) for r in rows if not r.get("deleted_at")}
+    rows = sb.table("products").select("id, is_active, approval_status, deleted_at").in_("id", ids).execute().data or []
+    live = {str(r["id"]) for r in rows if is_publicly_visible(r)}
     if len(live) != len(set(ids)):
-        raise HTTPException(400, "One or more products are missing or have been removed. Refresh and try again.")
+        raise HTTPException(400, "One or more products are not published or have been removed. Refresh and try again.")
 
 
 def _write_items(sb, combo_id: str, items: List[ItemIn]) -> None:
@@ -243,13 +247,15 @@ def admin_product_picker():
     sb = get_supabase()
     rows = (
         sb.table("products")
-        .select("id, title, sale_price, market_price, unit_label, pack_size, stock_remaining")
+        .select("id, title, sale_price, market_price, unit_label, pack_size, stock_remaining, is_active, approval_status, deleted_at")
         .is_("deleted_at", "null")
         .order("title")
         .execute()
         .data
         or []
     )
+    # Only published products (same rule as the storefront) can go into a combo.
+    rows = [r for r in rows if is_publicly_visible(r)]
     for r in rows:
         rate = _rate_per_kg(r)
         r["rate_per_kg"] = round(rate, 2) if rate is not None else None

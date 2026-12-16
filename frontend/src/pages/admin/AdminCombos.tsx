@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Copy, ImagePlus, Pencil, Plus, Trash2, Wand2 } from "lucide-react";
+import { Copy, ImagePlus, Pencil, Trash2 } from "lucide-react";
 import { useToast } from "../../components/admin/Toast";
 import { adminApi } from "../../lib/adminApi";
 import { friendlyError } from "../../lib/errorMessage";
@@ -41,16 +41,12 @@ interface Combo {
   items: ComboItem[];
 }
 
-type Perk = "none" | "2" | "3" | "5" | "herbs";
+type FreeKey = "coriander" | "curry" | "mint";
+type Discount = "0" | "2" | "3" | "5";
 
-interface Row {
+interface Line {
   product_id: string;
   grams: string;
-  weight: string;
-  min: string;
-  max: string;
-  locked: boolean;
-  free: boolean;
 }
 
 interface Form {
@@ -59,25 +55,43 @@ interface Form {
   price: string;
   sort_order: string;
   is_active: boolean;
-  perk: Perk;
-  rows: Row[];
+  discount: Discount;
+  vegs: Line[];
+  freebies: Record<FreeKey, boolean>;
+  freeGrams: string;
 }
 
-const MAX_ITEMS = 18;
+const MAX_VEG = 15;
+const MAX_TOTAL = 18;
+const MAX_FREE = 3;
 const GRAM_STEP = 50;
 const MAX_GRAMS = 50000;
-const HERB_GRAMS = 50;
+const DEFAULT_FREE_GRAMS = "50";
 const TOLERANCE_RS = 10;
+const WEIGHT = 2;
 const inputClass = "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
 const rupees = (n: number) => `₹${Math.round(n)}`;
-const BLANK_ROW: Row = { product_id: "", grams: "", weight: "2", min: "100", max: "2000", locked: false, free: false };
-const EMPTY: Form = { id: null, name: "", price: "", sort_order: "0", is_active: false, perk: "none", rows: [{ ...BLANK_ROW }] };
 
-interface SplitItem {
-  rate: number;
-  weight: number;
-  min: number;
-  max: number;
+const FREEBIES: { key: FreeKey; label: string; match: RegExp }[] = [
+  { key: "coriander", label: "Coriander leaves", match: /coriander/i },
+  { key: "curry", label: "Curry leaves", match: /curry\s*leaves/i },
+  { key: "mint", label: "Mint", match: /\bmint\b/i },
+];
+const freebieDef = (key: FreeKey) => FREEBIES.find((f) => f.key === key)!;
+const EMPTY_FREEBIES: Record<FreeKey, boolean> = { coriander: false, curry: false, mint: false };
+
+function emptyForm(): Form {
+  return {
+    id: null,
+    name: "",
+    price: "",
+    sort_order: "0",
+    is_active: false,
+    discount: "0",
+    vegs: [],
+    freebies: { ...EMPTY_FREEBIES },
+    freeGrams: DEFAULT_FREE_GRAMS,
+  };
 }
 
 const LAST_KEY = "adminCombos:lastId";
@@ -96,15 +110,20 @@ function writeLast(id: string) {
   }
 }
 
+interface SplitItem {
+  rate: number;
+  weight: number;
+  min: number;
+  max: number;
+}
+
 function clampToStep(g: number, min: number, max: number) {
   const rounded = Math.round(g / GRAM_STEP) * GRAM_STEP;
   return Math.min(max, Math.max(min, rounded));
 }
 
-// Splits a budget across products in proportion to their weights. Any product
-// that would fall outside its min/max is pinned to that limit and the rest of
-// the budget is shared again. Finally it nudges amounts in 50 g steps so the
-// total lands as close to the budget as the steps allow.
+// Splits a budget across products in proportion to their weights, then nudges
+// amounts in 50 g steps so the total lands as close to the budget as possible.
 export function splitToBudget(items: SplitItem[], budget: number): number[] {
   const grams = items.map(() => 0);
   const pinned = items.map(() => false);
@@ -171,6 +190,28 @@ export function allocateToPrice(values: number[], price: number): number[] {
   return out;
 }
 
+// Auto-scale: amounts for the vegetables, in grams, so their individual value
+// adds up to the combo price. Products with no pack size keep what they had.
+function autoScale(lines: Line[], price: number, byId: Map<string, Product>): string[] {
+  const out = lines.map((l) => l.grams);
+  if (price <= 0) return out;
+  const idx: number[] = [];
+  const items: SplitItem[] = [];
+  lines.forEach((l, i) => {
+    const p = l.product_id ? byId.get(l.product_id) : undefined;
+    if (p?.rate_per_kg) {
+      idx.push(i);
+      items.push({ rate: p.rate_per_kg, weight: WEIGHT, min: 0, max: MAX_GRAMS });
+    }
+  });
+  if (items.length === 0) return out;
+  const grams = splitToBudget(items, price);
+  idx.forEach((lineIndex, k) => {
+    out[lineIndex] = String(grams[k]);
+  });
+  return out;
+}
+
 function fitLine(priced: number, price: number) {
   if (price <= 0 || priced <= 0) return "";
   const diff = priced - price;
@@ -179,15 +220,37 @@ function fitLine(priced: number, price: number) {
 }
 
 function perkLabel(c: Combo) {
-  if (c.free_herbs) return "Free curry leaves and coriander";
+  if (c.free_herbs) return "Free herbs";
   return c.discount_pct > 0 ? `${c.discount_pct}% below individual prices` : "No discount";
+}
+
+// Builds the form from a saved combo. Freebies are the free items.
+function formFromCombo(c: Combo, keepIdentity: boolean): Form {
+  const veg = c.items.filter((i) => !i.is_free);
+  const free = c.items.filter((i) => i.is_free);
+  const freebies = { ...EMPTY_FREEBIES };
+  for (const def of FREEBIES) {
+    if (free.some((i) => def.match.test(i.product?.title ?? ""))) freebies[def.key] = true;
+  }
+  const d = String(c.discount_pct);
+  return {
+    id: keepIdentity ? c.id : null,
+    name: keepIdentity ? c.name : "",
+    price: keepIdentity ? String(c.price) : "",
+    sort_order: keepIdentity ? String(c.sort_order) : "0",
+    is_active: keepIdentity ? c.is_active : false,
+    discount: (["2", "3", "5"].includes(d) ? d : "0") as Discount,
+    vegs: veg.map((i) => ({ product_id: i.product_id, grams: String(i.grams) })),
+    freebies,
+    freeGrams: free[0] ? String(free[0].grams) : DEFAULT_FREE_GRAMS,
+  };
 }
 
 export default function AdminCombos() {
   const toast = useToast();
   const [products, setProducts] = useState<Product[]>([]);
   const [combos, setCombos] = useState<Combo[]>([]);
-  const [form, setForm] = useState<Form>(EMPTY);
+  const [form, setForm] = useState<Form>(emptyForm());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -199,18 +262,6 @@ export default function AdminCombos() {
       setProducts(pr.data.items);
     } catch (err) {
       toast.error(friendlyError(err, "Couldn't load the product list"));
-    }
-  }
-
-  async function uploadComboImage(c: Combo, file: File) {
-    try {
-      const body = new FormData();
-      body.append("file", file);
-      await adminApi.post(`/admin/combos/${c.id}/image`, body);
-      toast.success("Combo picture uploaded");
-      loadCombos();
-    } catch (err) {
-      toast.error(friendlyError(err, "Couldn't upload that picture"));
     }
   }
 
@@ -232,172 +283,108 @@ export default function AdminCombos() {
     return list;
   }
 
+  async function uploadComboImage(c: Combo, file: File) {
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      await adminApi.post(`/admin/combos/${c.id}/image`, body);
+      toast.success("Combo picture uploaded");
+      loadCombos();
+    } catch (err) {
+      toast.error(friendlyError(err, "Couldn't upload that picture"));
+    }
+  }
+
   useEffect(() => {
     load().then((list) => {
       const last = list.find((c) => c.id === readLast()) ?? list[0];
-      if (last) applyTemplate(last);
+      if (last) setForm(formFromCombo(last, false));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function rateOf(productId: string): number | null {
-    return productById.get(productId)?.rate_per_kg ?? null;
+  // Auto-scale: whenever the price, the chosen vegetables or the slot count change,
+  // amounts are recalculated so the vegetables add up to the price.
+  const price = Number(form.price) || 0;
+  const vegKey = form.vegs.map((v) => v.product_id).join("|");
+  useEffect(() => {
+    setForm((f) => {
+      const next = autoScale(f.vegs, Number(f.price) || 0, productById);
+      return { ...f, vegs: f.vegs.map((v, i) => ({ ...v, grams: next[i] })) };
+    });
+  }, [form.price, vegKey, productById]);
+
+  const freeProduct = (key: FreeKey) => products.find((p) => freebieDef(key).match.test(p.title));
+  const anyFree = FREEBIES.some((f) => form.freebies[f.key]);
+
+  function valueOfLine(l: Line): number {
+    const p = l.product_id ? productById.get(l.product_id) : undefined;
+    const g = Number(l.grams) || 0;
+    return p?.rate_per_kg && g > 0 ? (g / 1000) * p.rate_per_kg : 0;
+  }
+  // Cost to us: market price per kg times grams, for the margin line.
+  function costOfLine(l: Line): number {
+    const p = l.product_id ? productById.get(l.product_id) : undefined;
+    if (!p || p.market_rate_per_kg == null) return 0;
+    return ((Number(l.grams) || 0) / 1000) * p.market_rate_per_kg;
   }
 
-  // Cost to us: market price per kg × grams. Used for the margin line.
-  function costOf(row: Row): number {
-    const p = row.product_id ? productById.get(row.product_id) : undefined;
-    if (!p || p.market_rate_per_kg == null || row.free) return 0;
-    return ((Number(row.grams) || 0) / 1000) * p.market_rate_per_kg;
-  }
+  const vegValues = form.vegs.map(valueOfLine);
+  const pricedValue = vegValues.reduce((s, v) => s + v, 0);
+  const shares = allocateToPrice(vegValues, price);
+  const costTotal = form.vegs.reduce((s, l) => s + costOfLine(l), 0);
+  const profit = price > 0 ? price - costTotal : 0;
+  const marginPct = price > 0 ? (profit / price) * 100 : 0;
+  const suggested = Math.round(pricedValue * (1 - Number(form.discount) / 100));
 
-  function valueOf(row: Row): number {
-    const rate = rateOf(row.product_id);
-    const g = Number(row.grams);
-    return rate && g > 0 ? (g / 1000) * rate : 0;
-  }
-
-  const target = Number(form.price) || 0;
-  const discountPct = form.perk === "2" || form.perk === "3" || form.perk === "5" ? Number(form.perk) : 0;
-  const costTotal = form.rows.reduce((s, r) => s + costOf(r), 0);
-  const profit = target > 0 ? target - costTotal : 0;
-  const marginPct = target > 0 ? (profit / target) * 100 : 0;
-  const pricedValue = form.rows.filter((r) => r.product_id && !r.free).reduce((s, r) => s + valueOf(r), 0);
-  const suggested = Math.round(pricedValue * (1 - discountPct / 100));
-  const hasPriced = pricedValue > 0;
-  // Live split: free items pay nothing, the rest share the combo price by their value.
-  const shares = allocateToPrice(form.rows.map((r) => (r.product_id && !r.free ? valueOf(r) : 0)), target);
-
-  function updateRow(index: number, patch: Partial<Row>) {
-    setForm((f) => ({ ...f, rows: f.rows.map((r, i) => (i === index ? { ...r, ...patch } : r)) }));
-  }
-
-  function removeRow(index: number) {
-    setForm((f) => ({ ...f, rows: f.rows.filter((_, i) => i !== index) }));
-  }
-
-  function addRow() {
-    if (form.rows.length >= MAX_ITEMS) {
-      toast.error(`A combo can have up to ${MAX_ITEMS} products`);
-      return;
-    }
-    setForm((f) => ({ ...f, rows: [...f.rows, { ...BLANK_ROW }] }));
-  }
-
-  function addHerbs() {
-    const herbs = products.filter((p) => /curry leaves|coriander/i.test(p.title));
-    const existing = new Set(form.rows.map((r) => r.product_id));
-    const toAdd = herbs.filter((p) => !existing.has(p.id));
-    if (toAdd.length === 0) {
-      toast.error(herbs.length ? "Curry leaves and coriander are already in this combo" : "No curry leaves or coriander product found");
-      return;
-    }
-    if (form.rows.filter((r) => r.product_id).length + toAdd.length > MAX_ITEMS) {
-      toast.error(`A combo can have up to ${MAX_ITEMS} products`);
-      return;
-    }
-    const newRows: Row[] = toAdd.map((p) => ({
-      ...BLANK_ROW,
-      product_id: p.id,
-      grams: String(HERB_GRAMS),
-      locked: true,
-      free: true,
-    }));
+  function setVegCount(n: number) {
     setForm((f) => ({
       ...f,
-      perk: "herbs",
-      rows: [...f.rows.filter((r) => r.product_id), ...newRows],
+      vegs: Array.from({ length: n }, (_, i) => f.vegs[i] ?? { product_id: "", grams: "" }),
     }));
   }
 
-  // Auto-split: spreads the typed price across the unlocked products by weight,
-  // keeping each within its min and max grams. Locked and free items keep their grams.
-  function autoSplit() {
-    if (target <= 0) {
-      toast.error("Type the combo price first");
-      return;
-    }
-    const priced = form.rows.filter((r) => r.product_id);
-    const splittable = priced.filter((r) => !r.locked && !r.free);
-    if (splittable.length === 0) {
-      toast.error("Add products to split. Locked items keep their own grams.");
-      return;
-    }
-    for (const r of splittable) {
-      const name = productById.get(r.product_id)?.title ?? "A product";
-      if (!rateOf(r.product_id)) {
-        toast.error(`${name} has no weight in its pack size, so it can't be split`);
-        return;
-      }
-      if (Number(r.min) > Number(r.max)) {
-        toast.error(`${name}: min grams can't be more than max grams`);
-        return;
-      }
-    }
-    const lockedValue = priced.filter((r) => r.locked && !r.free).reduce((s, r) => s + valueOf(r), 0);
-    const budget = target - lockedValue;
-    if (budget <= 0) {
-      toast.error("Locked items already cost more than the combo price");
-      return;
-    }
-    const grams = splitToBudget(
-      splittable.map((r) => ({
-        rate: rateOf(r.product_id) as number,
-        weight: Number(r.weight) || 2,
-        min: Number(r.min) || 0,
-        max: Number(r.max) || MAX_GRAMS,
-      })),
-      budget,
-    );
-    const byProduct = new Map(splittable.map((r, i) => [r.product_id, grams[i]]));
-    const achieved =
-      lockedValue +
-      splittable.reduce((s, r, i) => s + (grams[i] / 1000) * (rateOf(r.product_id) as number), 0);
-    const gap = achieved - target;
-    const outside = Math.abs(gap) > TOLERANCE_RS;
-    // Costliest items go to the top; free items go last.
-    const valueAfter = (productId: string, g: number) => (g / 1000) * (rateOf(productId) ?? 0);
-    setForm((f) => {
-      const updated = f.rows.map((r) =>
-        byProduct.has(r.product_id) ? { ...r, grams: String(byProduct.get(r.product_id)) } : r,
-      );
-      const sorted = [...updated].sort((a, b) => {
-        const va = a.free || !a.product_id ? -1 : valueAfter(a.product_id, Number(a.grams) || 0);
-        const vb = b.free || !b.product_id ? -1 : valueAfter(b.product_id, Number(b.grams) || 0);
-        return vb - va;
-      });
-      return { ...f, price: f.price || String(Math.round(target)), rows: sorted };
-    });
-    if (outside) {
-      toast.error(
-        `Split applied, but it comes to ${rupees(achieved)} against ₹${Math.round(target)} (gap ${rupees(Math.abs(gap))}, more than ₹${TOLERANCE_RS}). You can still save; adjust the grams if you want it closer.`,
-      );
-    } else {
-      toast.success("Amounts split to the price, costliest items on top");
-    }
+  function setVegProduct(i: number, productId: string) {
+    setForm((f) => ({ ...f, vegs: f.vegs.map((v, j) => (j === i ? { ...v, product_id: productId } : v)) }));
   }
 
-  function usePriceSuggestion() {
-    if (!hasPriced) {
-      toast.error("Add products with weights first");
-      return;
-    }
-    setForm((f) => ({ ...f, price: String(suggested) }));
+  function setVegGrams(i: number, grams: string) {
+    setForm((f) => ({ ...f, vegs: f.vegs.map((v, j) => (j === i ? { ...v, grams } : v)) }));
+  }
+
+  function toggleFreebie(key: FreeKey, on: boolean) {
+    setForm((f) => ({ ...f, freebies: { ...f.freebies, [key]: on } }));
   }
 
   function validate(): string | null {
     if (!form.name.trim()) return "Give the combo a name";
-    if (!(target > 0)) return "Enter the combo price";
-    const filled = form.rows.filter((r) => r.product_id);
-    if (filled.length === 0) return "Add at least one product";
-    if (filled.length > MAX_ITEMS) return `A combo can have up to ${MAX_ITEMS} products`;
-    const ids = filled.map((r) => r.product_id);
-    if (new Set(ids).size !== ids.length) return "Each product can only be added once";
-    for (const r of filled) {
-      const g = Number(r.grams);
-      if (!(g > 0) || g % GRAM_STEP !== 0) return "Amounts must be in steps of 50 g (for example 250, 400, 1000)";
-      if (Number(r.min) > Number(r.max)) return "A product's min grams can't be more than its max";
+    if (!(price > 0)) return "Enter the combo price";
+    if (form.vegs.length === 0) return "Choose how many vegetables this combo has";
+    if (form.vegs.some((v) => !v.product_id)) return "Choose a vegetable for every slot";
+    const vegIds = form.vegs.map((v) => v.product_id);
+    if (new Set(vegIds).size !== vegIds.length) return "Each vegetable can only be added once";
+    for (const v of form.vegs) {
+      const name = productById.get(v.product_id)?.title ?? "A vegetable";
+      const g = Number(v.grams);
+      if (!(g > 0) || g % GRAM_STEP !== 0) {
+        return `${name}: set the amount in steps of 50 g (it has no pack size, so it can't be scaled automatically)`;
+      }
     }
+    const freeKeys = FREEBIES.filter((f) => form.freebies[f.key]).map((f) => f.key);
+    const freeIds: string[] = [];
+    for (const key of freeKeys) {
+      const p = freeProduct(key);
+      if (!p) return `${freebieDef(key).label} isn't published. Publish it first, then add it as a freebie.`;
+      freeIds.push(p.id);
+    }
+    if (freeKeys.length > MAX_FREE) return `Up to ${MAX_FREE} freebies`;
+    if (freeKeys.length > 0) {
+      const fg = Number(form.freeGrams);
+      if (!(fg > 0) || fg % GRAM_STEP !== 0) return "Freebie amount must be in steps of 50 g";
+      if (Number(form.discount) > 0) return "Choose either a discount or freebies, not both";
+    }
+    if (vegIds.some((id) => freeIds.includes(id))) return "A freebie can't also be a vegetable in the same combo";
+    if (vegIds.length + freeIds.length > MAX_TOTAL) return `A combo can have up to ${MAX_TOTAL} products`;
     return null;
   }
 
@@ -407,24 +394,35 @@ export default function AdminCombos() {
       toast.error(err);
       return;
     }
+    const freeKeys = FREEBIES.filter((f) => form.freebies[f.key]).map((f) => f.key);
+    const fg = Number(form.freeGrams) || 0;
     const body = {
       name: form.name.trim(),
-      price: target,
+      price,
       sort_order: Number(form.sort_order) || 0,
       is_active: form.is_active,
-      discount_pct: discountPct,
-      free_herbs: form.perk === "herbs",
-      items: form.rows
-        .filter((r) => r.product_id)
-        .map((r) => ({
-          product_id: r.product_id,
-          grams: Number(r.grams),
-          weight: Number(r.weight) || 2,
-          min_grams: Number(r.min) || 0,
-          max_grams: Number(r.max) || MAX_GRAMS,
-          is_locked: r.locked,
-          is_free: r.free && form.perk === "herbs",
+      discount_pct: freeKeys.length > 0 ? 0 : Number(form.discount),
+      free_herbs: freeKeys.length > 0,
+      items: [
+        ...form.vegs.map((v) => ({
+          product_id: v.product_id,
+          grams: Number(v.grams),
+          weight: WEIGHT,
+          min_grams: 0,
+          max_grams: MAX_GRAMS,
+          is_locked: false,
+          is_free: false,
         })),
+        ...freeKeys.map((key) => ({
+          product_id: freeProduct(key)!.id,
+          grams: fg,
+          weight: WEIGHT,
+          min_grams: 0,
+          max_grams: MAX_GRAMS,
+          is_locked: true,
+          is_free: true,
+        })),
+      ],
     };
     setSaving(true);
     try {
@@ -437,7 +435,7 @@ export default function AdminCombos() {
         writeLast(res.data.id);
         toast.success("Combo added");
       }
-      setForm(EMPTY);
+      setForm(emptyForm());
       await load();
     } catch (e) {
       toast.error(friendlyError(e, "Couldn't save that combo"));
@@ -446,52 +444,14 @@ export default function AdminCombos() {
     }
   }
 
-  // Starts a new combo from an existing one: same products, weights and ranges,
-  // so only the grams and price need changing.
-  function applyTemplate(c: Combo) {
-    setForm({
-      id: null,
-      name: "",
-      price: "",
-      sort_order: "0",
-      is_active: false,
-      perk: c.free_herbs ? "herbs" : c.discount_pct > 0 ? (String(c.discount_pct) as Perk) : "none",
-      rows: c.items.map((i) => ({
-        product_id: i.product_id,
-        grams: String(i.grams),
-        weight: String(i.weight),
-        min: String(i.min_grams),
-        max: String(i.max_grams),
-        locked: i.is_locked,
-        free: i.is_free,
-      })),
-    });
-  }
-
   function edit(c: Combo) {
-    setForm({
-      id: c.id,
-      name: c.name,
-      price: String(c.price),
-      sort_order: String(c.sort_order),
-      is_active: c.is_active,
-      perk: c.free_herbs ? "herbs" : c.discount_pct > 0 ? (String(c.discount_pct) as Perk) : "none",
-      rows: c.items.map((i) => ({
-        product_id: i.product_id,
-        grams: String(i.grams),
-        weight: String(i.weight),
-        min: String(i.min_grams),
-        max: String(i.max_grams),
-        locked: i.is_locked,
-        free: i.is_free,
-      })),
-    });
+    setForm(formFromCombo(c, true));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function copy(c: Combo) {
-    edit(c);
-    setForm((f) => ({ ...f, id: null, name: `${c.name} (copy)`, is_active: false }));
+    setForm({ ...formFromCombo(c, false), name: `${c.name} (copy)` });
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function toggle(c: Combo) {
@@ -508,22 +468,20 @@ export default function AdminCombos() {
     try {
       await adminApi.delete(`/admin/combos/${c.id}`);
       toast.success("Combo deleted");
-      if (form.id === c.id) setForm(EMPTY);
+      if (form.id === c.id) setForm(emptyForm());
       await load();
     } catch (e) {
       toast.error(friendlyError(e, "Couldn't delete that combo"));
     }
   }
 
-  const filledCount = form.rows.filter((r) => r.product_id).length;
-
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Combos</h1>
         <p className="mt-1 text-sm text-gray-600">
-          Pick up to {MAX_ITEMS} products (for example 12 for ₹299, 18 for ₹399), set their weights and gram ranges, and split the combo price across them.
-          Customers see a combo only while it is on.
+          Choose the combo price and how many vegetables it has. Amounts scale to the price automatically. Add up to {MAX_FREE} free herbs.
+          Only published products appear here. Customers see a combo only while it is on.
         </p>
       </div>
 
@@ -532,19 +490,19 @@ export default function AdminCombos() {
 
         {!form.id && combos.length > 0 && (
           <label className="block text-sm">
-            Start from a previous combo (products, weights and ranges carry over)
+            Start from a previous combo (vegetables and freebies carry over)
             <select
               className={inputClass}
               value=""
               onChange={(e) => {
                 const c = combos.find((x) => x.id === e.target.value);
-                if (c) applyTemplate(c);
+                if (c) setForm(formFromCombo(c, false));
               }}
             >
               <option value="">Choose a combo to copy from</option>
               {combos.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name} · {c.items.length} products
+                  {c.name} · {c.items.filter((i) => !i.is_free).length} vegetables
                 </option>
               ))}
             </select>
@@ -568,9 +526,125 @@ export default function AdminCombos() {
               className={inputClass}
               inputMode="decimal"
               value={form.price}
+              onFocus={(e) => e.target.select()}
               onChange={(e) => setForm({ ...form, price: e.target.value })}
               placeholder="299"
             />
+          </label>
+          <label className="text-sm">
+            Vegetables
+            <select
+              className={inputClass}
+              value={form.vegs.length}
+              onChange={(e) => setVegCount(Number(e.target.value))}
+            >
+              <option value={0}>Choose</option>
+              {Array.from({ length: MAX_VEG }, (_, i) => i + 1).map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        {form.vegs.length === 0 && (
+          <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-600">
+            Choose how many vegetables this combo has. A row appears for each one.
+          </p>
+        )}
+
+        <div className="space-y-2">
+          {form.vegs.map((line, i) => {
+            const p = line.product_id ? productById.get(line.product_id) : undefined;
+            const value = valueOfLine(line);
+            return (
+              <div key={i} className="grid items-center gap-2 rounded-lg border p-3 sm:grid-cols-12">
+                <label className="text-xs text-gray-600 sm:col-span-6">
+                  Vegetable {i + 1}
+                  <select
+                    className={inputClass}
+                    value={line.product_id}
+                    onChange={(e) => setVegProduct(i, e.target.value)}
+                  >
+                    <option value="">Choose a vegetable</option>
+                    {products.map((prod) => (
+                      <option key={prod.id} value={prod.id}>
+                        {prod.title} · ₹{Math.round(prod.sale_price)}/{prod.pack_size || prod.unit_label || "pack"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-xs text-gray-600 sm:col-span-2">
+                  Grams
+                  <input
+                    className={inputClass}
+                    inputMode="numeric"
+                    value={line.grams}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => setVegGrams(i, e.target.value)}
+                    disabled={!line.product_id}
+                  />
+                </label>
+                <div className="text-right text-xs text-gray-700 sm:col-span-4">
+                  <span className="block font-medium">{value > 0 ? rupees(value) : "—"}</span>
+                  {price > 0 && value > 0 && <span className="block text-gray-600">share {rupees(shares[i])}</span>}
+                  {p && !p.rate_per_kg && (
+                    <span className="block text-amber-700">No pack size, so set grams by hand</span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="space-y-2 rounded-lg border p-3">
+          <p className="text-sm font-medium">Freebies (up to {MAX_FREE}, free for the customer)</p>
+          <div className="flex flex-wrap gap-4">
+            {FREEBIES.map((def) => {
+              const found = !!freeProduct(def.key);
+              return (
+                <label key={def.key} className={`flex items-center gap-2 text-sm ${found ? "" : "text-gray-400"}`}>
+                  <input
+                    type="checkbox"
+                    disabled={!found}
+                    checked={form.freebies[def.key]}
+                    onChange={(e) => toggleFreebie(def.key, e.target.checked)}
+                  />
+                  {def.label}
+                  {!found && " (not published)"}
+                </label>
+              );
+            })}
+          </div>
+          {anyFree && (
+            <label className="flex items-center gap-2 text-xs text-gray-600">
+              Amount of each freebie (g)
+              <input
+                className="w-24 rounded-lg border border-gray-300 px-2 py-1 text-sm"
+                inputMode="numeric"
+                value={form.freeGrams}
+                onFocus={(e) => e.target.select()}
+                onChange={(e) => setForm({ ...form, freeGrams: e.target.value })}
+              />
+            </label>
+          )}
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="text-sm">
+            Discount instead of freebies
+            <select
+              className={inputClass}
+              value={form.discount}
+              disabled={anyFree}
+              onChange={(e) => setForm({ ...form, discount: e.target.value as Discount })}
+            >
+              <option value="0">No discount</option>
+              <option value="2">2% below individual prices</option>
+              <option value="3">3% below individual prices</option>
+              <option value="5">5% below individual prices</option>
+            </select>
           </label>
           <label className="text-sm">
             Sort order
@@ -581,208 +655,41 @@ export default function AdminCombos() {
               onChange={(e) => setForm({ ...form, sort_order: e.target.value })}
             />
           </label>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-3">
-          <label className="text-sm">
-            Customer perk
-            <select
-              className={inputClass}
-              value={form.perk}
-              onChange={(e) => setForm({ ...form, perk: e.target.value as Perk })}
-            >
-              <option value="none">No perk</option>
-              <option value="2">2% below individual prices</option>
-              <option value="3">3% below individual prices</option>
-              <option value="5">5% below individual prices</option>
-              <option value="herbs">Free curry leaves and coriander</option>
-            </select>
+          <label className="flex items-end gap-2 pb-2 text-sm">
+            <input
+              type="checkbox"
+              checked={form.is_active}
+              onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
+            />
+            Show to customers
           </label>
-          <div className="flex items-end sm:col-span-2">
-            <button
-              type="button"
-              disabled={!hasPriced}
-              onClick={usePriceSuggestion}
-              className="rounded-lg border px-3 py-2 text-sm hover:bg-gray-50 disabled:opacity-50"
-            >
-              {hasPriced ? `Use suggested price ₹${suggested}` : "Add products to suggest a price"}
-            </button>
+        </div>
+
+        {form.vegs.length > 0 && (
+          <div
+            className={`rounded-lg p-3 text-sm ${
+              pricedValue === 0
+                ? "bg-gray-50 text-gray-600"
+                : price > 0 && price <= pricedValue
+                  ? "bg-green-50 text-green-800"
+                  : "bg-amber-50 text-amber-900"
+            }`}
+          >
+            {pricedValue === 0
+              ? "Choose vegetables with pack sizes to see the value."
+              : `Vegetables at individual prices ${rupees(pricedValue)} · Combo price ${price > 0 ? rupees(price) : "not set"}${
+                  price > 0 ? ` · ${fitLine(pricedValue, price)}` : ""
+                }`}
+            {pricedValue > 0 && Number(form.discount) > 0 && !anyFree && (
+              <span className="block text-xs">Suggested price with discount: ₹{suggested}</span>
+            )}
           </div>
-        </div>
+        )}
 
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={form.is_active}
-            onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
-          />
-          Show to customers
-        </label>
-
-        <div className="space-y-3">
-          {form.rows.map((row, i) => {
-            const p = productById.get(row.product_id);
-            const g = Number(row.grams);
-            const value = valueOf(row);
-            const overStock = !!p && g > 0 && g / 1000 > p.stock_remaining && p.stock_remaining > 0;
-            return (
-              <div key={i} className="rounded-lg border p-3">
-                <div className="flex items-start gap-2">
-                  <select
-                    className={inputClass}
-                    value={row.product_id}
-                    onChange={(e) => updateRow(i, { product_id: e.target.value })}
-                  >
-                    <option value="">Choose a product</option>
-                    {products.map((prod) => (
-                      <option key={prod.id} value={prod.id}>
-                        {prod.title} · ₹{Math.round(prod.sale_price)}/{prod.pack_size || prod.unit_label || "pack"}
-                        {prod.rate_per_kg ? ` (₹${Math.round(prod.rate_per_kg)}/kg)` : " (no weight)"}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => removeRow(i)}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100"
-                    aria-label="Remove product"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-
-                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-6">
-                  <label className="text-xs text-gray-600">
-                    Grams
-                    <input
-                      className={inputClass}
-                      inputMode="numeric"
-                      value={row.grams}
-                      onChange={(e) => updateRow(i, { grams: e.target.value })}
-                    />
-                  </label>
-                  <label className="text-xs text-gray-600">
-                    Weight (1–5)
-                    <select className={inputClass} value={row.weight} onChange={(e) => updateRow(i, { weight: e.target.value })}>
-                      {[1, 2, 3, 4, 5].map((w) => (
-                        <option key={w} value={w}>
-                          {w}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="text-xs text-gray-600">
-                    Min g
-                    <input
-                      className={inputClass}
-                      inputMode="numeric"
-                      value={row.min}
-                      onChange={(e) => updateRow(i, { min: e.target.value })}
-                    />
-                  </label>
-                  <label className="text-xs text-gray-600">
-                    Max g
-                    <input
-                      className={inputClass}
-                      inputMode="numeric"
-                      value={row.max}
-                      onChange={(e) => updateRow(i, { max: e.target.value })}
-                    />
-                  </label>
-                  <label className="flex items-center gap-2 self-end pb-2 text-xs text-gray-700">
-                    <input type="checkbox" checked={row.locked} onChange={(e) => updateRow(i, { locked: e.target.checked })} />
-                    Keep fixed
-                  </label>
-                  <div className="flex flex-col justify-end text-right text-xs text-gray-700">
-                    <span className="text-right">
-                    <span className="block font-medium">{value > 0 ? rupees(value) : "—"}</span>
-                    {target > 0 && !row.free && value > 0 && (
-                      <span className="block text-xs text-gray-600">share {rupees(shares[i])}</span>
-                    )}
-                  </span>
-                    {perkFree(row, form.perk) && <span className="text-green-700">free for customer</span>}
-                  </div>
-                </div>
-
-                {row.product_id && (
-                  <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-gray-600">
-                    <label className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={row.free}
-                        disabled={form.perk !== "herbs"}
-                        onChange={(e) => updateRow(i, { free: e.target.checked, locked: e.target.checked || row.locked })}
-                      />
-                      Free item (needs “Free curry leaves and coriander” perk)
-                    </label>
-                  </div>
-                )}
-                {overStock && (
-                  <p className="mt-1 text-xs text-amber-700">
-                    On hand: {p!.stock_remaining}. Pre-orders are still accepted.
-                  </p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={addRow}
-            disabled={filledCount >= MAX_ITEMS}
-            className="inline-flex items-center gap-1 rounded-lg border px-3 py-2 text-sm hover:bg-gray-50 disabled:opacity-50"
-          >
-            <Plus size={16} /> Add product ({filledCount}/{MAX_ITEMS})
-          </button>
-          <button
-            type="button"
-            onClick={addHerbs}
-            className="inline-flex items-center gap-1 rounded-lg border px-3 py-2 text-sm hover:bg-gray-50"
-          >
-            <Plus size={16} /> Add curry leaves + coriander
-          </button>
-          <button
-            type="button"
-            onClick={autoSplit}
-            disabled={target <= 0}
-            className="inline-flex items-center gap-1 rounded-lg bg-green-700 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
-          >
-            <Wand2 size={16} /> Split amounts to price
-          </button>
-        </div>
-
-        <div
-          className={`rounded-lg p-3 text-sm ${
-            !hasPriced
-              ? "bg-gray-50 text-gray-600"
-              : target > 0 && target <= pricedValue
-                ? "bg-green-50 text-green-800"
-                : "bg-amber-50 text-amber-900"
-          }`}
-        >
-          {!hasPriced
-            ? "Add products with weights to see the value."
-            : `Individual items ${rupees(pricedValue)} · Combo price ${target > 0 ? rupees(target) : "not set"}${
-                target > 0 ? ` · ${fitLine(pricedValue, target)}` : ""
-              }`}
-        </div>
-
-        {target > 0 && costTotal > 0 && (
+        {price > 0 && costTotal > 0 && (
           <p className={`text-xs ${marginPct < 10 ? "text-red-600" : "text-gray-600"}`}>
             Cost at market {rupees(costTotal)} · Profit {rupees(profit)} · Margin {marginPct.toFixed(1)}%
             {marginPct < 10 ? " · low margin" : ""}
-            {form.rows.some((r) => r.product_id && !r.free && productById.get(r.product_id)?.market_rate_per_kg == null)
-              ? " · some items have no market price, so cost is partial"
-              : ""}
-          </p>
-        )}
-
-        {hasPriced && target > 0 && (
-          <p className="text-xs text-gray-600">
-            Split to price: {rupees(shares.reduce((acc, x) => acc + x, 0))} of {rupees(target)}
-            {shares.reduce((acc, x) => acc + x, 0) === Math.round(target) ? " · adds up exactly" : ""}
           </p>
         )}
 
@@ -795,10 +702,10 @@ export default function AdminCombos() {
           >
             {saving ? "Saving…" : form.id ? "Save changes" : "Add combo"}
           </button>
-          {(form.id || form.name || form.rows.some((r) => r.product_id)) && (
+          {(form.id || form.name || form.vegs.length > 0 || price > 0) && (
             <button
               type="button"
-              onClick={() => setForm(EMPTY)}
+              onClick={() => setForm(emptyForm())}
               className="rounded-lg border px-4 py-2 text-sm hover:bg-gray-50"
             >
               Clear
@@ -820,7 +727,7 @@ export default function AdminCombos() {
                   {c.name} <span className="text-gray-600">· {rupees(c.price)}</span>
                 </p>
                 <p className="text-xs text-gray-600">
-                  {c.items.length} products · individual {rupees(c.priced_value)} · {perkLabel(c)}
+                  {c.items.filter((i) => !i.is_free).length} vegetables · individual {rupees(c.priced_value)} · {perkLabel(c)}
                 </p>
                 <p className="mt-1 text-xs text-gray-500">
                   {c.items
@@ -878,8 +785,4 @@ export default function AdminCombos() {
       </section>
     </div>
   );
-}
-
-function perkFree(row: Row, perk: Perk) {
-  return row.free && perk === "herbs";
 }
