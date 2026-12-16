@@ -186,8 +186,9 @@ def update_quantity(item_id: str, quantity: int, user_id: str = Depends(get_curr
             _check_line_cap(quantity)
             available = _resolve_purchasable(sb, cart_item.data["product_id"])
         else:
-            available = _available_stock(sb, cart_item.data["product_id"])
-        if quantity > available:
+            # Shrinking never needs stock: always allowed.
+            available = None
+        if available is not None and quantity > available:
             raise HTTPException(400, f"Only {available} left in stock")
 
     res = (

@@ -99,33 +99,32 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // Quantity and removal show on screen at once. The server call runs behind it,
-  // and the bag reloads quietly to confirm. If the server call fails, the bag goes
-  // back to how it was and the error is shown.
+  // Quantity and removal show on screen at once, and the action returns straight
+  // away, so the buttons are free again. The server call runs behind it and the bag
+  // reloads quietly to confirm. If the server call fails, the bag goes back to how it
+  // was and the error is shown.
   const updateQuantity = async (itemId: string, quantity: number) => {
     const before = items;
     setItems((cur) => cur.map((i) => (i.id === itemId ? { ...i, quantity } : i)));
-    try {
-      await api.patch(`/cart/${itemId}`, null, { params: { quantity } });
-      refresh({ silent: true });
-    } catch (err: any) {
-      setItems(before);
-      notifyUnlessAuthIssue(err);
-      throw err;
-    }
+    api
+      .patch(`/cart/${itemId}`, null, { params: { quantity } })
+      .then(() => refresh({ silent: true }))
+      .catch((err: any) => {
+        setItems(before);
+        notifyUnlessAuthIssue(err);
+      });
   };
 
   const removeItem = async (itemId: string) => {
     const before = items;
     setItems((cur) => cur.filter((i) => i.id !== itemId));
-    try {
-      await api.delete(`/cart/${itemId}`);
-      refresh({ silent: true });
-    } catch (err: any) {
-      setItems(before);
-      notifyUnlessAuthIssue(err);
-      throw err;
-    }
+    api
+      .delete(`/cart/${itemId}`)
+      .then(() => refresh({ silent: true }))
+      .catch((err: any) => {
+        setItems(before);
+        notifyUnlessAuthIssue(err);
+      });
   };
 
   const itemCount = items.reduce((sum, i) => sum + i.quantity, 0);
