@@ -193,6 +193,7 @@ def _require_own_address(sb, address_id: str, user_id: str) -> dict:
         .select("id,pincode")
         .eq("id", address_id)
         .eq("user_id", user_id)
+        .is_("deleted_at", "null")
         .maybe_single()
         .execute()
     )

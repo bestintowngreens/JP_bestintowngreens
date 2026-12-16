@@ -34,6 +34,8 @@ interface AddressForm {
 
 interface SavedAddress extends AddressForm {
   id: string;
+  lat?: number | null;
+  lng?: number | null;
 }
 
 export default function Checkout() {
@@ -100,6 +102,7 @@ export default function Checkout() {
     supabase
       .from("addresses")
       .select("*")
+      .is("deleted_at", null)
       .order("is_default", { ascending: false })
       .then(({ data, error: loadErr }) => {
         if (loadErr) {
@@ -161,6 +164,28 @@ export default function Checkout() {
       if (!address.full_name || isPhoneIncomplete(address.phone) || !address.line1 || !address.city || !address.state || !address.pincode || !address.district) {
         setError("Please fill in all required address fields");
         return;
+      }
+    }
+
+    // A saved address with no map coordinates (saved before pins were required) gets the shared
+    // location or a map pin now, and the coordinates are stored on it.
+    if (!addingNew && addressId) {
+      const chosen = savedAddresses.find((a) => a.id === addressId);
+      if (chosen && (chosen.lat == null || chosen.lng == null)) {
+        if (!effectivePin) {
+          setError("Please pin your exact delivery location on the map.");
+          setShowMap(true);
+          return;
+        }
+        const { error: pinErr } = await supabase
+          .from("addresses")
+          .update({ lat: effectivePin.lat, lng: effectivePin.lng })
+          .eq("id", addressId);
+        if (pinErr) {
+          setError("Couldn't save your pin. Please try again.");
+          return;
+        }
+        setSavedAddresses((prev) => prev.map((a) => (a.id === addressId ? { ...a, lat: effectivePin.lat, lng: effectivePin.lng } : a)));
       }
     }
 
@@ -461,6 +486,17 @@ export default function Checkout() {
             )}
           </div>
 
+          <MapPinPicker
+            isOpen={showMap}
+            start={effectivePin}
+            accuracy={null}
+            onClose={() => setShowMap(false)}
+            onConfirm={async (point) => {
+              setPin(point);
+              setShowMap(false);
+            }}
+          />
+
           {/* Delivery address */}
           <div className="overflow-hidden rounded-card border border-border bg-white">
             <div className="flex items-center gap-2 border-b border-border px-4 py-3">
@@ -539,16 +575,6 @@ export default function Checkout() {
                   >
                     {effectivePin ? "Location pinned · change pin" : "Pin exact delivery location on map *"}
                   </button>
-                  <MapPinPicker
-                    isOpen={showMap}
-                    start={effectivePin}
-                    accuracy={null}
-                    onClose={() => setShowMap(false)}
-                    onConfirm={async (point) => {
-                      setPin(point);
-                      setShowMap(false);
-                    }}
-                  />
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <input
                       placeholder="Full name *"

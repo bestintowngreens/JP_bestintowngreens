@@ -113,6 +113,7 @@ export default function Account() {
         .from("addresses")
         .select("*")
         .eq("user_id", user!.id)
+        .is("deleted_at", null)
         .order("is_default", { ascending: false });
       setAddresses((addrData || []) as Address[]);
     } finally {
@@ -200,8 +201,13 @@ export default function Account() {
   };
 
   const handleDelete = async (id: string) => {
-    await supabase.from("addresses").delete().eq("id", id);
+    // Past orders keep pointing at the address, so it is hidden rather than removed.
+    const { error: deleteErr } = await supabase
+      .from("addresses")
+      .update({ deleted_at: new Date().toISOString(), is_default: false })
+      .eq("id", id);
     setDeleteTarget(null);
+    if (deleteErr) window.alert("Couldn't delete this address. Please try again.");
     await fetchData();
   };
 
