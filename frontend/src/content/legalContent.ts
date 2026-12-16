@@ -256,12 +256,12 @@ export const shippingContent = {
     {
       heading: "Delivery Options",
       content:
-        "Customers can request Express delivery (target within 4 hours, subject to availability), choose an available same-day slot, or schedule a future delivery date and slot.",
+        "Orders are paid at checkout and delivered fresh the next day at the earliest. Express and same-day delivery are offered only where DailyGrabs has switched them on for your area. Scheduled delivery dates and slots are open from the next day onward, and may be paused by DailyGrabs at any time.",
     },
     {
       heading: "Preorders",
       content:
-        "Some homemade and made-to-order products may require advance preparation. Select a future date and slot at checkout. Preparation lead times and order cut-offs must be confirmed for each product before launch.",
+        "Preorders are delivered on the date and slot selected at checkout.",
     },
     {
       heading: "Delivery Charges",

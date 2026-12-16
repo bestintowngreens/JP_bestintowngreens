@@ -82,9 +82,46 @@ export default function Checkout() {
   const tomorrow = new Date(Date.now() - new Date().getTimezoneOffset() * 60000 + 86400000).toISOString().slice(0, 10);
   const allDeliverySlots = ["09:00-12:00", "12:00-15:00", "15:00-18:00", "18:00-21:00"];
   const availableTodaySlots = allDeliverySlots.filter((slot) => slotOpenToday(slot));
-  const [deliveryMode, setDeliveryMode] = useState<"express" | "same_day" | "scheduled">(availableTodaySlots.length ? "same_day" : "scheduled");
-  const [deliveryDate, setDeliveryDate] = useState(availableTodaySlots.length ? localToday : tomorrow);
-  const [deliverySlot, setDeliverySlot] = useState(availableTodaySlots[0] || "09:00-12:00");
+  const [deliveryMode, setDeliveryMode] = useState<"express" | "same_day" | "scheduled">("scheduled");
+  const [deliveryDate, setDeliveryDate] = useState(tomorrow);
+  const [deliverySlot, setDeliverySlot] = useState("09:00-12:00");
+  // Admin switches per PIN code (serviceable_pincodes). Express and same-day stay
+  // off unless admin turns them on for the customer's PIN; scheduled can be paused.
+  type PinSwitches = { express: boolean; same_day: boolean; scheduled: boolean };
+  const [pinSwitches, setPinSwitches] = useState<Record<string, PinSwitches>>({});
+  useEffect(() => {
+    supabase
+      .from("serviceable_pincodes")
+      .select("pincode,express_enabled,same_day_enabled,scheduled_enabled")
+      .eq("is_active", true)
+      .then(({ data }) => {
+        const map: Record<string, PinSwitches> = {};
+        (data ?? []).forEach((r: any) => {
+          map[String(r.pincode).trim()] = {
+            express: r.express_enabled === true,
+            same_day: r.same_day_enabled === true,
+            scheduled: r.scheduled_enabled === true,
+          };
+        });
+        setPinSwitches(map);
+      });
+  }, []);
+  const selectedPincode = String(
+    (addingNew ? address.pincode : savedAddresses.find((a) => a.id === selectedAddressId)?.pincode) || address.pincode || ""
+  ).trim();
+  const switches: PinSwitches = pinSwitches[selectedPincode] ?? { express: false, same_day: false, scheduled: false };
+  const expressOn = switches.express;
+  const sameDayOn = switches.same_day && availableTodaySlots.length > 0;
+  const scheduledOn = switches.scheduled;
+  // If the customer had picked express or same-day and the PIN is switched off
+  // (or they changed address), fall back to the next-day scheduled option.
+  useEffect(() => {
+    if ((deliveryMode === "express" && !expressOn) || (deliveryMode === "same_day" && !sameDayOn)) {
+      setDeliveryMode("scheduled");
+      setDeliveryDate(tomorrow);
+      setDeliverySlot("09:00-12:00");
+    }
+  }, [expressOn, sameDayOn, deliveryMode]);
   // A pack in the bag makes the whole order a 'tomorrow morning' delivery; the server enforces it too.
   const hasPacks = items.some((i) => !!i.combo_id);
   const packDate = packDeliveryDate();
@@ -444,21 +481,21 @@ export default function Checkout() {
             ) : (
             <div className="space-y-3 p-4">
               <div className="grid gap-2 sm:grid-cols-3">
-                <button type="button" onClick={() => { setDeliveryMode("express"); setDeliveryDate(localToday); setDeliverySlot("within-4-hours"); }}
-                  className={`rounded-xl border p-3 text-left ${deliveryMode === "express" ? "border-emerald-700 bg-green-50" : "border-border"}`}>
+                <button type="button" disabled={!expressOn} onClick={() => { setDeliveryMode("express"); setDeliveryDate(localToday); setDeliverySlot("within-4-hours"); }}
+                  className={`rounded-xl border p-3 text-left disabled:cursor-not-allowed disabled:opacity-50 ${deliveryMode === "express" ? "border-emerald-700 bg-green-50" : "border-border"}`}>
                   <span className="block text-sm font-extrabold text-ink">Express</span>
-                  <span className="mt-1 block text-[11px] text-muted">Target within 4 hours*</span>
+                  <span className="mt-1 block text-[11px] text-muted">{expressOn ? "Target within 4 hours*" : "Not available right now"}</span>
                 </button>
                 <button type="button" onClick={() => { setDeliveryMode("same_day"); setDeliveryDate(localToday); setDeliverySlot(availableTodaySlots[0] || "09:00-12:00"); }}
-                  disabled={availableTodaySlots.length === 0}
+                  disabled={!sameDayOn}
                   className={`rounded-xl border p-3 text-left disabled:cursor-not-allowed disabled:opacity-50 ${deliveryMode === "same_day" ? "border-emerald-700 bg-green-50" : "border-border"}`}>
                   <span className="block text-sm font-extrabold text-ink">Same day</span>
-                  <span className="mt-1 block text-[11px] text-muted">{availableTodaySlots.length ? "Choose an available slot" : "No slots left today"}</span>
+                  <span className="mt-1 block text-[11px] text-muted">{!switches.same_day ? "Not available right now" : availableTodaySlots.length ? "Choose an available slot" : "No slots left today"}</span>
                 </button>
-                <button type="button" onClick={() => { setDeliveryMode("scheduled"); setDeliveryDate(tomorrow); setDeliverySlot("09:00-12:00"); }}
-                  className={`rounded-xl border p-3 text-left ${deliveryMode === "scheduled" ? "border-emerald-700 bg-green-50" : "border-border"}`}>
+                <button type="button" disabled={!scheduledOn} onClick={() => { setDeliveryMode("scheduled"); setDeliveryDate(tomorrow); setDeliverySlot("09:00-12:00"); }}
+                  className={`rounded-xl border p-3 text-left disabled:cursor-not-allowed disabled:opacity-50 ${deliveryMode === "scheduled" ? "border-emerald-700 bg-green-50" : "border-border"}`}>
                   <span className="block text-sm font-extrabold text-ink">Schedule / preorder</span>
-                  <span className="mt-1 block text-[11px] text-muted">Plan ahead</span>
+                  <span className="mt-1 block text-[11px] text-muted">{scheduledOn ? "From tomorrow" : "Paused right now"}</span>
                 </button>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -480,7 +517,7 @@ export default function Checkout() {
                 </label>
               </div>
               <p className="text-[11px] leading-relaxed text-muted">
-                *Express is a delivery request, subject to stock and local delivery capacity. Preorders are scheduled for the date and slot selected.
+                Pay now and your order is delivered fresh tomorrow at the earliest. Express and same-day delivery are offered only where DailyGrabs has switched them on for your area. *Express is a delivery request, subject to stock and local delivery capacity.
               </p>
             </div>
             )}

@@ -113,7 +113,7 @@ COLUMNS: tuple[ColumnSpec, ...] = (
                f"Delivery charge in INR for this product. An order pays the highest charge among its products, once. "
                f"0 ≤ value ≤ {MAX_SHIPPING_CHARGE}, at most 2 decimals.", "25",
                default=str(DEFAULT_SHIPPING_CHARGE)),
-    ColumnSpec("dispatch_hours", "integer", False, f"Hours to dispatch. 0 ≤ value ≤ {MAX_DISPATCH_HOURS}.", "24",
+    ColumnSpec("dispatch_hours", "integer", False, f"Hours to dispatch. 0 ≤ value ≤ {MAX_DISPATCH_HOURS}.", "0",
                default=str(DEFAULT_DISPATCH_HOURS)),
     ColumnSpec("stock_total", "integer", True, f"Packs in stock for this product. 0 ≤ value ≤ {MAX_STOCK_UNITS}.", "50"),
     ColumnSpec("image_urls", "list", False,

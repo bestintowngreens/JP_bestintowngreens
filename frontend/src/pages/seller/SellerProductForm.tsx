@@ -62,7 +62,7 @@ export default function SellerProductForm() {
         setUnitLabel(p.unit_label || "pack");
         setPackSize(p.pack_size || "");
         setStockTotal(String(p.stock_total));
-        setDispatchHours(String(p.dispatch_hours ?? 48));
+        setDispatchHours(String(p.dispatch_hours ?? 0));
         setShippingCharge(String(p.shipping_charge ?? 0));
         setIsReturnable(p.is_returnable ?? true);
         setReturnWindowDays(String(p.return_window_days ?? 7));
@@ -126,7 +126,7 @@ export default function SellerProductForm() {
         unit_label: unitLabel,
         pack_size: packSize.trim() || null,
         stock_total: parseInt(stockTotal, 10),
-        dispatch_hours: parseInt(dispatchHours, 10) || 48,
+        dispatch_hours: parseInt(dispatchHours, 10) || 0,
         shipping_charge: parseFloat(shippingCharge),
         is_returnable: isReturnable,
         return_policy: isReturnable

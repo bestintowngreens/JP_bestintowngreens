@@ -157,11 +157,6 @@ export default function ProductCard({ product, compact = true }: ProductCardProp
         >
           {product.title}
         </Link>
-        {product.dispatch_hours > 0 && (
-          <p className="mt-0.5 font-body text-[10px] font-semibold text-amber-700">
-            Prepared to order · {product.dispatch_hours}h
-          </p>
-        )}
 
         <div className="mt-1.5 flex flex-wrap items-baseline gap-1.5">
           <span className="font-display text-sm font-bold text-brand-ink">₹{product.sale_price}</span>

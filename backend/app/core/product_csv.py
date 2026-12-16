@@ -77,7 +77,7 @@ _SECOND_EXAMPLE = {
     "mrp": "45",
     "sale_price": "38",
     "is_returnable": "false",
-    "dispatch_hours": "12",
+    "dispatch_hours": "0",
     "stock_total": "40",
     "image_urls": "https://example.com/img3.jpg",
 }
