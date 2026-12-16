@@ -59,6 +59,7 @@ interface Form {
 }
 
 const WEIGHT_STEP = 50;
+const MAX_WEIGHT_GRAMS = 1000; // every weight product can go up to this in a combo
 const MIN_UNITS = 1;
 const MAX_UNITS = 3;
 const MAX_VEG = 15;
@@ -97,7 +98,7 @@ export function packGrams(pack: string | null | undefined): number | null {
 export function kindOf(p: Product): Kind {
   const grams = packGrams(p.pack_size);
   if (grams) {
-    const max = Math.max(WEIGHT_STEP, Math.floor(grams / WEIGHT_STEP) * WEIGHT_STEP);
+    const max = MAX_WEIGHT_GRAMS;
     return {
       isWeight: true,
       step: WEIGHT_STEP,
@@ -477,7 +478,7 @@ export default function AdminCombos() {
       <div>
         <h1 className="text-2xl font-semibold">Combos</h1>
         <p className="mt-1 text-sm text-gray-600">
-          Choose the combo price and how many products it has. Weight products (kg or g packs) are added in 50 g portions up to one pack.
+          Choose the combo price and how many products it has. Weight products (kg or g packs) are added in 50 g portions, from 50 g up to 1000 g.
           Pieces, bunches and packs are 1 to 3 units. Amounts start at random and adjust to the price.
           Freebies are the smallest amount, up to {MAX_FREE}. Customers see a combo only while it is on.
         </p>

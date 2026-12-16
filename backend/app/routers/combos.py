@@ -28,6 +28,7 @@ MAX_FREE = 3
 MIN_UNITS = 1
 MAX_UNITS = 3
 WEIGHT_STEP = 50
+MAX_WEIGHT_GRAMS = 1000  # any weight product can go into a combo up to this amount
 MAX_GRAMS = 50000
 DISCOUNTS = (0, 2, 3, 5)
 COMBO_COLUMNS = "id, name, price, is_active, sort_order, discount_pct, free_herbs, image_url, created_at"
@@ -122,8 +123,8 @@ def _normalize_items(sb, items: List[ItemIn]) -> list:
                     raise HTTPException(400, f"{product['pack_size']} products are set in grams, not units.")
                 if item.grams is None or item.grams % WEIGHT_STEP or item.grams < WEIGHT_STEP:
                     raise HTTPException(400, "Weight amounts must be whole steps of 50 g.")
-                if item.grams > max(WEIGHT_STEP, pack_grams):
-                    raise HTTPException(400, "A weight amount can't be more than one pack of that product.")
+                if item.grams > MAX_WEIGHT_GRAMS:
+                    raise HTTPException(400, f"A weight amount can be up to {MAX_WEIGHT_GRAMS} g.")
                 grams, units = item.grams, None
         else:
             if item.grams is not None:
