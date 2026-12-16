@@ -75,6 +75,16 @@ def send_otp_email(to_email: str, otp_code: str):
     _send_brevo_email(to_email, None, f"{otp_code} is your DailyGrabs verification code", html)
 
 
+def _item_li(item: dict) -> str:
+    """One order line. A pack line also lists what is inside it."""
+    base = f"<li>{_e(item['title_snapshot'])} × {item['quantity']} — ₹{item['price_snapshot']}"
+    contents = item.get("pack_contents") or []
+    if contents:
+        names = ", ".join(_e(c["title"]) for c in contents)
+        base += f"<br><small>Includes: {names}. Amounts are approximate.</small>"
+    return base + "</li>"
+
+
 def send_new_order_email(order: dict, order_items: list[dict]):
     """Emails the admin when an order is confirmed paid.
     Failure here should never break checkout — always call this in a try/except.
@@ -83,7 +93,7 @@ def send_new_order_email(order: dict, order_items: list[dict]):
         return
 
     items_html = "".join(
-        f"<li>{_e(item['title_snapshot'])} × {item['quantity']} — ₹{item['price_snapshot']}</li>"
+        _item_li(item)
         for item in order_items
     )
 
@@ -196,7 +206,7 @@ def send_order_confirmation_email(customer_email: str, order: dict, order_items:
         return
 
     items_html = "".join(
-        f"<li>{_e(item['title_snapshot'])} × {item['quantity']} — ₹{item['price_snapshot']}</li>"
+        _item_li(item)
         for item in order_items
     )
 

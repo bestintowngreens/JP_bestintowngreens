@@ -1083,6 +1083,8 @@ def get_dashboard(range_key: str = Query("30d", alias="range")):
     # those columns are simply not included rather than faked) ----
     product_agg: dict[str, dict] = {}
     for it in items:
+        if not it.get("product_id"):
+            continue  # pack lines are not products
         pid = it["product_id"]
         p = product_agg.setdefault(pid, {"title": it["title_snapshot"], "qty_sold": 0, "revenue": 0.0})
         p["qty_sold"] += it["quantity"]

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Layers, LifeBuoy, Megaphone, Percent } from "lucide-react";
+import { Layers, LifeBuoy, Megaphone, Percent, Zap } from "lucide-react";
 import {
   LayoutDashboard,
   Package,
@@ -39,6 +39,7 @@ const NAV_GROUPS: { label: string; items: { label: string; href: string; icon: t
     label: "Catalog",
     items: [
       { label: "Products", href: "/admin/products", icon: Package },
+      { label: "Quick add", href: "/admin/products/quick-add", icon: Zap },
       { label: "Product Requests", href: "/admin/products/requests", icon: ClipboardCheck },
       { label: "Categories", href: "/admin/categories", icon: FolderTree },
       { label: "Delivery Areas", href: "/admin/delivery-areas", icon: MapPin },

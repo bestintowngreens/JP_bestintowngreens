@@ -1,3 +1,4 @@
+import { packDeliveryLabel } from "../lib/packs";
 import { Link, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { useCart } from "../hooks/useCart";
@@ -101,7 +102,7 @@ export default function Cart() {
             const title = item.products.title;
             return (
               <div key={item.id} className="flex gap-3 rounded-xl border border-brand-line bg-white p-3">
-                <Link to={`/product/${item.products.slug}`} className="shrink-0" tabIndex={-1} aria-hidden="true">
+                <Link to={item.combo_id ? `/combo/${item.combo_id}` : `/product/${item.products.slug}`} className="shrink-0" tabIndex={-1} aria-hidden="true">
                   <img
                     src={item.products.product_images?.[0]?.url || "https://placehold.co/120x120/F4F5F7/0C831F?text=Item"}
                     alt=""
@@ -109,12 +110,15 @@ export default function Cart() {
                   />
                 </Link>
                 <div className="flex min-w-0 flex-1 flex-col">
-                  <Link to={`/product/${item.products.slug}`} className="line-clamp-2 font-body text-sm font-semibold leading-snug text-brand-ink hover:underline">
+                  <Link to={item.combo_id ? `/combo/${item.combo_id}` : `/product/${item.products.slug}`} className="line-clamp-2 font-body text-sm font-semibold leading-snug text-brand-ink hover:underline">
                     {title}
                   </Link>
                   <p className="mt-0.5 font-body text-[11px] font-medium text-muted">
                     {item.products.pack_size || item.products.unit_label || "pack"}
                   </p>
+                  {item.combo_id && (
+                    <p className="mt-0.5 font-body text-[11px] font-semibold text-green-700">{packDeliveryLabel()}</p>
+                  )}
                   <p className="mt-1 font-body text-sm font-bold text-brand-ink">₹{item.products.sale_price}</p>
 
                   <div className="mt-auto flex items-center justify-between gap-2 pt-2">

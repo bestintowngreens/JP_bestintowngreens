@@ -63,7 +63,8 @@ export interface ProductListResponse {
 
 export interface CartItem {
   id: string;
-  product_id: string;
+  product_id: string | null;
+  combo_id?: string | null;
   quantity: number;
   products: {
     title: string;

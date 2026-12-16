@@ -107,7 +107,7 @@ def restore_order_stock(sb: Any, order_items: list[dict]) -> None:
     moved the order into 'cancelled'. That guard is what makes sure an order's
     stock is restored at most once.
     """
-    items = [{"product_id": i["product_id"], "qty": i["quantity"]} for i in order_items or []]
+    items = [{"product_id": i["product_id"], "qty": i["quantity"]} for i in order_items or [] if i.get("product_id")]
     if items:
         sb.rpc("restore_stock_batch", {"p_items": items}).execute()
 

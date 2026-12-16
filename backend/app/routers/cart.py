@@ -9,7 +9,9 @@ router = APIRouter()
 
 
 class CartItemIn(BaseModel):
-    product_id: str
+    # Exactly one of product_id or combo_id: a product line or a pack line.
+    product_id: str | None = None
+    combo_id: str | None = None
     quantity: int = Field(default=1, ge=1)
 
 
@@ -48,6 +50,36 @@ def _resolve_purchasable(sb, product_id: str) -> int:
     return product.data["stock_remaining"] or 0
 
 
+def _resolve_pack(sb, combo_id: str) -> None:
+    """A pack must exist, be live, and have a price. Packs are pre-order, so
+    there is no stock check here."""
+    combo = sb.table("combos").select("id, is_active, price").eq("id", combo_id).maybe_single().execute()
+    if not combo or not combo.data or not combo.data.get("is_active") or float(combo.data.get("price") or 0) <= 0:
+        raise HTTPException(404, "This pack is not available right now")
+
+
+def _pack_shape(row: dict) -> dict:
+    """Gives a pack line the same shape as a product line, so the cart screen and
+    the totals work for both. The pack's own name, price and picture are used."""
+    combo = row.get("combos") or {}
+    price = float(combo.get("price") or 0)
+    images = [{"url": combo.get("image_url"), "is_primary": True}] if combo.get("image_url") else []
+    return {
+        "title": combo.get("name") or "Pack",
+        "slug": f"pack-{row['combo_id']}",
+        "sale_price": price,
+        "mrp": price,
+        "pack_size": "pack",
+        "unit_label": "pack",
+        "shipping_charge": 0,
+        "stock_remaining": 9999,
+        "seller_id": None,
+        "product_images": images,
+        "is_pack": True,
+        "is_active": bool(combo.get("is_active")),
+    }
+
+
 @router.get("")
 def get_cart(user_id: str = Depends(get_current_user_id)):
     sb = get_supabase()
@@ -55,17 +87,41 @@ def get_cart(user_id: str = Depends(get_current_user_id)):
         sb.table("cart_items")
         .select(
             "*, products(title, slug, sale_price, mrp, stock_remaining, seller_id, unit_label, pack_size, "
-            "shipping_charge, product_images(url, is_primary))"
+            "shipping_charge, product_images(url, is_primary)), "
+            "combos(id, name, price, image_url, is_active)"
         )
         .eq("user_id", user_id)
         .execute()
     )
-    return res.data
+    rows = res.data or []
+    for row in rows:
+        if row.get("combo_id"):
+            row["products"] = _pack_shape(row)
+    return rows
 
 
 @router.post("")
 def add_to_cart(item: CartItemIn, user_id: str = Depends(get_current_user_id)):
+    if bool(item.product_id) == bool(item.combo_id):
+        raise HTTPException(400, "Add either a product or a pack")
     sb = get_supabase()
+
+    if item.combo_id:
+        _resolve_pack(sb, item.combo_id)
+        existing = (
+            sb.table("cart_items").select("id, quantity").eq("user_id", user_id).eq("combo_id", item.combo_id).execute()
+        )
+        if existing.data:
+            row = existing.data[0]
+            new_qty = row["quantity"] + item.quantity
+            _check_line_cap(new_qty)
+            res = sb.table("cart_items").update({"quantity": new_qty}).eq("id", row["id"]).execute()
+        else:
+            _check_line_cap(item.quantity)
+            res = sb.table("cart_items").insert(
+                {"user_id": user_id, "combo_id": item.combo_id, "quantity": item.quantity}
+            ).execute()
+        return res.data
 
     available = _resolve_purchasable(sb, item.product_id)
     if available < 1:
@@ -102,19 +158,27 @@ def update_quantity(item_id: str, quantity: int, user_id: str = Depends(get_curr
         raise HTTPException(400, "Quantity must be at least 1 — use the delete endpoint to remove an item")
 
     sb = get_supabase()
-    cart_item = sb.table("cart_items").select("product_id, quantity").eq("id", item_id).eq("user_id", user_id).maybe_single().execute()
+    cart_item = (
+        sb.table("cart_items").select("product_id, combo_id, quantity").eq("id", item_id).eq("user_id", user_id).maybe_single().execute()
+    )
     if not cart_item or not cart_item.data:
         raise HTTPException(404, "Cart item not found")
 
-    if quantity > (cart_item.data.get("quantity") or 0):
-        # Growing a line is a purchase decision: same visibility rules as
-        # add-to-cart. Shrinking is always allowed.
-        _check_line_cap(quantity)
-        available = _resolve_purchasable(sb, cart_item.data["product_id"])
+    if cart_item.data.get("combo_id"):
+        # Packs: no stock to check, only that the pack is still live.
+        if quantity > (cart_item.data.get("quantity") or 0):
+            _check_line_cap(quantity)
+            _resolve_pack(sb, cart_item.data["combo_id"])
     else:
-        available = _available_stock(sb, cart_item.data["product_id"])
-    if quantity > available:
-        raise HTTPException(400, f"Only {available} left in stock")
+        if quantity > (cart_item.data.get("quantity") or 0):
+            # Growing a line is a purchase decision: same visibility rules as
+            # add-to-cart. Shrinking is always allowed.
+            _check_line_cap(quantity)
+            available = _resolve_purchasable(sb, cart_item.data["product_id"])
+        else:
+            available = _available_stock(sb, cart_item.data["product_id"])
+        if quantity > available:
+            raise HTTPException(400, f"Only {available} left in stock")
 
     res = (
         sb.table("cart_items")

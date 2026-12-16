@@ -69,6 +69,15 @@ def get_razorpay_client():
     return _razorpay_client
 
 
+PACK_SLOT = "09:00-12:00"
+
+
+def _pack_delivery_date(india_now: datetime):
+    """Packs go out tomorrow morning if ordered before 11:59 PM IST, else the morning after."""
+    cutoff = india_now.replace(hour=23, minute=59, second=0, microsecond=0)
+    return (india_now + timedelta(days=1 if india_now < cutoff else 2)).date()
+
+
 class OrderItemIn(BaseModel):
     product_id: str
     quantity: int
@@ -78,9 +87,17 @@ class OrderItemIn(BaseModel):
     # The backend now looks both up from the products table itself.
 
 
+class PackLineIn(BaseModel):
+    combo_id: str
+    quantity: int = Field(default=1, ge=1)
+
+
 class CreateOrderIn(BaseModel):
     address_id: str
     items: list[OrderItemIn]
+    # Packs (combos) are pre-order lines. Any pack in an order makes the whole order
+    # a 'tomorrow morning' delivery (see _pack_delivery_date).
+    packs: list[PackLineIn] = []
     coupon_code: str | None = None
     delivery_mode: str = "scheduled"
     delivery_date: str | None = None
@@ -258,7 +275,7 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
     """
     sb = get_supabase()
 
-    if not payload.items:
+    if not payload.items and not payload.packs:
         raise HTTPException(400, "Your cart is empty")
 
     # Ownership of the delivery address is checked BEFORE anything with a
@@ -271,6 +288,14 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
         raise HTTPException(400, "Please pin your exact delivery location on the map before checkout.")
     if not locate(sb, float(address["lat"]), float(address["lng"]))["serviceable"]:
         raise HTTPException(400, "Sorry, this location is outside our delivery area.")
+
+    if payload.packs:
+        # Packs are delivered tomorrow morning: orders placed before 11:59 PM IST go out
+        # tomorrow, later orders the morning after. This replaces the customer's date and slot.
+        payload.delivery_mode = "scheduled"
+        payload.delivery_slot = PACK_SLOT
+        payload.delivery_date = _pack_delivery_date(datetime.now(timezone(timedelta(hours=5, minutes=30)))).isoformat()
+        payload.is_preorder = True
 
     if payload.delivery_mode not in {"express", "same_day", "scheduled"}:
         raise HTTPException(400, "Please choose a valid delivery option.")
@@ -368,6 +393,29 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
             }
         )
 
+    from app.routers.combos import _load, _public_view
+    for pack in payload.packs:
+        if pack.quantity > settings.MAX_QTY_PER_LINE:
+            raise HTTPException(400, f"You can order at most {settings.MAX_QTY_PER_LINE} of one pack at a time.")
+        loaded = _load(sb, combo_id=pack.combo_id, active_only=True)
+        if not loaded:
+            raise HTTPException(400, "A pack in your bag is no longer available. Please update your bag.")
+        view = _public_view(loaded[0])
+        if not view["available"] or view["price"] <= 0:
+            raise HTTPException(400, f"'{view['name']}' is not available right now.")
+        subtotal += view["price"] * pack.quantity
+        verified_items.append(
+            {
+                "product_id": None,
+                "combo_id": pack.combo_id,
+                "title_snapshot": f"{view['name']} (pack)",
+                "price_snapshot": view["price"],
+                "quantity": pack.quantity,
+                "pack_size_snapshot": "pack",
+                "unit_label_snapshot": "pack",
+                "pack_contents": view["items"],
+            }
+        )
 
     subtotal = round(subtotal, 2)
 
@@ -402,6 +450,7 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
     items_for_reservation = [
         {"product_id": vi["product_id"], "qty": vi["quantity"]}
         for vi in verified_items
+        if vi["product_id"]
     ]
     try:
         sb.rpc("reserve_stock_batch", {"p_items": items_for_reservation}).execute()
@@ -671,7 +720,7 @@ def _recover_late_payment(sb, order_data: dict, payment_id: str, user_id: str | 
     """
     items_for_reservation = [
         {"product_id": i["product_id"], "qty": i["quantity"]}
-        for i in order_data["order_items"]
+        for i in order_data["order_items"] if i["product_id"]
     ]
 
     # Claim this recovery attempt atomically before touching stock at all.
@@ -867,12 +916,13 @@ def _finalize_paid_order(sb, order_data: dict, user_id: str | None) -> None:
     order_user_id = user_id or order_data.get("user_id")
     if order_user_id:
         for item in order_data["order_items"]:
-            q = (
-                sb.table("cart_items")
-                .delete()
-                .eq("user_id", order_user_id)
-                .eq("product_id", item["product_id"])
-            )
+            q = sb.table("cart_items").delete().eq("user_id", order_user_id)
+            if item.get("product_id"):
+                q = q.eq("product_id", item["product_id"])
+            elif item.get("combo_id"):
+                q = q.eq("combo_id", item["combo_id"])
+            else:
+                continue
             q.execute()
 
     try:
@@ -1338,7 +1388,7 @@ def release_expired_reservations(
 
         items_to_restore = [
             {"product_id": i["product_id"], "qty": i["quantity"]}
-            for i in order_data["order_items"]
+            for i in order_data["order_items"] if i["product_id"]
         ]
         # One batched call restores every item in this order (see
         # migrations/003_batched_stock_functions.sql).

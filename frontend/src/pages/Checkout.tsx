@@ -1,3 +1,4 @@
+import { PACK_SLOT, PACK_CUTOFF_NOTE, packDeliveryDate } from "../lib/packs";
 import { friendlyError } from "../lib/errorMessage";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -71,6 +72,16 @@ export default function Checkout() {
   const [deliveryMode, setDeliveryMode] = useState<"express" | "same_day" | "scheduled">(availableTodaySlots.length ? "same_day" : "scheduled");
   const [deliveryDate, setDeliveryDate] = useState(availableTodaySlots.length ? localToday : tomorrow);
   const [deliverySlot, setDeliverySlot] = useState(availableTodaySlots[0] || "09:00-12:00");
+  // A pack in the bag makes the whole order a 'tomorrow morning' delivery; the server enforces it too.
+  const hasPacks = items.some((i) => !!i.combo_id);
+  const packDate = packDeliveryDate();
+  useEffect(() => {
+    if (hasPacks) {
+      setDeliveryMode("scheduled");
+      setDeliveryDate(packDate);
+      setDeliverySlot(PACK_SLOT);
+    }
+  }, [hasPacks, packDate]);
 
   const loadAddresses = () => {
     setAddressesLoading(true);
@@ -172,15 +183,20 @@ export default function Checkout() {
         // Only ids and quantities are sent. Titles, prices, the discount and
         // shipping are all recomputed by the backend from real data (it
         // ignores any figure sent from here), so this no longer sends them.
-        items: items.map((i) => ({
-          product_id: i.product_id,
-          quantity: i.quantity,
-        })),
+        items: items
+          .filter((i) => !i.combo_id && i.product_id)
+          .map((i) => ({
+            product_id: i.product_id,
+            quantity: i.quantity,
+          })),
+        packs: items
+          .filter((i) => !!i.combo_id)
+          .map((i) => ({ combo_id: i.combo_id, quantity: i.quantity })),
         coupon_code: couponCode,
-        delivery_mode: deliveryMode,
-        delivery_date: deliveryDate,
-        delivery_slot: deliverySlot,
-        is_preorder: deliveryMode === "scheduled" && deliveryDate > localToday,
+        delivery_mode: hasPacks ? "scheduled" : deliveryMode,
+        delivery_date: hasPacks ? packDate : deliveryDate,
+        delivery_slot: hasPacks ? PACK_SLOT : deliverySlot,
+        is_preorder: hasPacks || (deliveryMode === "scheduled" && deliveryDate > localToday),
       });
 
       const { order_id, razorpay_order_id, amount, currency, razorpay_key_id } = orderRes.data;
@@ -581,6 +597,7 @@ export default function Checkout() {
             </div>
           )}
 
+          {hasPacks && <p className="rounded-lg bg-green-50 p-3 text-xs font-semibold text-green-800">{PACK_CUTOFF_NOTE}</p>}
           {subtotal < MIN_ORDER_VALUE && items.length > 0 && (
             <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 font-body text-sm text-amber-900">
               Minimum order is ₹{MIN_ORDER_VALUE}. Add ₹{(MIN_ORDER_VALUE - subtotal).toFixed(0)} more to continue.

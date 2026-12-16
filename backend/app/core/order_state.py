@@ -41,7 +41,9 @@ ALLOWED_TRANSITIONS: dict[str, set[str]] = {
 # Kept separate from ALLOWED_TRANSITIONS because "can this status legally
 # become cancelled" and "should a customer be allowed to trigger that
 # themselves, without support/admin involvement" are different questions.
-CUSTOMER_CANCELLABLE_FROM = {"pending", "paid", "processing"}
+# Customers may cancel only until an item is packed. "processing" means every
+# item is packed, so it is no longer cancellable by the customer.
+CUSTOMER_CANCELLABLE_FROM = {"pending", "paid"}
 
 
 def reachable(current: str, target: str) -> bool:

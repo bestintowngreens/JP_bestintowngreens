@@ -15,6 +15,7 @@ interface CartContextValue {
   loadError: string | null;
   refresh: () => Promise<void>;
   addItem: (productId: string, quantity?: number) => Promise<void>;
+  addPack: (comboId: string, quantity?: number) => Promise<void>;
   updateQuantity: (itemId: string, quantity: number) => Promise<void>;
   removeItem: (itemId: string) => Promise<void>;
 }
@@ -86,6 +87,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const addPack = async (comboId: string, quantity = 1) => {
+    try {
+      await api.post("/cart", { combo_id: comboId, quantity });
+      await refresh();
+    } catch (err: any) {
+      notifyUnlessAuthIssue(err);
+      throw err;
+    }
+  };
+
   const updateQuantity = async (itemId: string, quantity: number) => {
     try {
       await api.patch(`/cart/${itemId}`, null, { params: { quantity } });
@@ -110,7 +121,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   return (
     <CartContext.Provider
-      value={{ items, itemCount, loading, loadError, refresh, addItem, updateQuantity, removeItem }}
+      value={{ items, itemCount, loading, loadError, refresh, addItem, addPack, updateQuantity, removeItem }}
     >
       {children}
     </CartContext.Provider>

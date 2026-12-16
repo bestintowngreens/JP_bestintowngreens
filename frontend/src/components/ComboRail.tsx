@@ -37,7 +37,7 @@ export default function ComboRail() {
       <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth px-4 pb-3 md:gap-4 md:px-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {ordered.map((c) => (
           <div key={c.id} className="w-[44vw] max-w-[220px] shrink-0 snap-start sm:w-[36vw] md:w-56">
-            <ComboCard combo={c} to={`/combo/${c.id}`} />
+            <ComboCard combo={c} to={`/combo/${c.id}`} addable />
           </div>
         ))}
       </div>

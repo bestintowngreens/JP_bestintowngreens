@@ -3,6 +3,8 @@ import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { ComboView, approxGrams, perkText, useCountUp } from "../components/ComboCard";
 import ComboReviews from "../components/ComboReviews";
+import { useCart } from "../hooks/useCart";
+import { packDeliveryLabel, PACK_CUTOFF_NOTE } from "../lib/packs";
 
 export default function ComboDetail() {
   const { id } = useParams<{ id: string }>();
@@ -22,6 +24,22 @@ export default function ComboDetail() {
   }, [id]);
 
   const price = useCountUp(combo?.price ?? 0, 1100);
+  const { addPack } = useCart();
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState(false);
+  const addToBag = async () => {
+    if (!combo) return;
+    setAdding(true);
+    try {
+      await addPack(combo.id);
+      setAdded(true);
+      setTimeout(() => setAdded(false), 2000);
+    } catch {
+      // The cart hook already shows the reason.
+    } finally {
+      setAdding(false);
+    }
+  };
 
   if (state === "loading") {
     return <div className="p-6 text-sm text-gray-600">Loading pack…</div>;
@@ -115,9 +133,18 @@ export default function ComboDetail() {
 
           <ComboReviews comboId={combo.id} />
 
-          <button type="button" disabled className="w-full rounded-xl bg-gray-300 py-3 font-semibold text-gray-600">
-            Ordering packs opens soon
-          </button>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={addToBag}
+              disabled={adding}
+              className="w-full rounded-xl bg-brand-green py-3.5 font-body text-base font-bold text-white transition hover:opacity-90 disabled:opacity-60"
+            >
+              {adding ? "Adding…" : added ? "Added to bag" : `Add pack · ₹${Math.round(combo.price)}`}
+            </button>
+            <p className="text-center text-sm font-semibold text-green-700">{packDeliveryLabel()}</p>
+            <p className="text-center text-xs text-gray-500">{PACK_CUTOFF_NOTE}</p>
+          </div>
         </div>
       </div>
     </div>

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { useCart } from "../hooks/useCart";
+import { packDeliveryLabel } from "../lib/packs";
 
 export interface ComboItemView {
   title: string;
@@ -68,15 +70,30 @@ export function perkText(c: ComboView) {
   return null;
 }
 
-export function ComboCard({ combo, to }: { combo: ComboView; to?: string }) {
+export function ComboCard({ combo, to, addable = false }: { combo: ComboView; to?: string; addable?: boolean }) {
   const price = useCountUp(combo.price);
+  const { addPack } = useCart();
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState(false);
+  const onAdd = async () => {
+    setAdding(true);
+    try {
+      await addPack(combo.id);
+      setAdded(true);
+      setTimeout(() => setAdded(false), 2000);
+    } catch {
+      // The cart hook already shows the reason.
+    } finally {
+      setAdding(false);
+    }
+  };
   const ribbon = ribbonText(combo);
   const totalGrams = combo.items.reduce((sum, i) => sum + i.grams, 0);
   const weight = totalGrams >= 1000 ? `${(totalGrams / 1000).toFixed(1).replace(/\.0$/, "")} kg` : `${totalGrams} g`;
   const hasSaving = combo.individual_total > combo.price;
 
-  const body = (
-    <article className="group flex h-full flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-gray-200 transition duration-300 hover:-translate-y-0.5 hover:shadow-lg">
+  const inner = (
+    <>
       <div className="relative aspect-square w-full overflow-hidden bg-gradient-to-br from-brand-green to-brand-ink">
         {combo.image_url ? (
           <img
@@ -116,14 +133,31 @@ export function ComboCard({ combo, to }: { combo: ComboView; to?: string }) {
           <p className="text-xs font-semibold text-green-700">You save {rupee(combo.individual_total - combo.price)}</p>
         )}
       </div>
-    </article>
+    </>
   );
 
-  return to ? (
-    <Link to={to} className="block h-full">
-      {body}
-    </Link>
-  ) : (
-    body
+  return (
+    <article className="group flex h-full flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-gray-200 transition duration-300 hover:-translate-y-0.5 hover:shadow-lg">
+      {to ? (
+        <Link to={to} className="flex flex-1 flex-col">
+          {inner}
+        </Link>
+      ) : (
+        <div className="flex flex-1 flex-col">{inner}</div>
+      )}
+      {addable && (
+        <div className="px-3 pb-3">
+          <button
+            type="button"
+            onClick={onAdd}
+            disabled={adding}
+            className="w-full rounded-lg bg-brand-green py-2 font-body text-sm font-bold text-white transition hover:opacity-90 disabled:opacity-60"
+          >
+            {adding ? "Adding…" : added ? "Added to bag" : "Add pack"}
+          </button>
+          <p className="mt-1 text-center text-[11px] font-semibold text-green-700">{packDeliveryLabel()}</p>
+        </div>
+      )}
+    </article>
   );
 }
