@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
-import { ComboView, approxGrams, perkText, useCountUp } from "../components/ComboCard";
+import { ComboView, perkText, useCountUp } from "../components/ComboCard";
 import ComboReviews from "../components/ComboReviews";
 import { useCart } from "../hooks/useCart";
 import { packDeliveryLabel, PACK_CUTOFF_NOTE } from "../lib/packs";
@@ -57,7 +57,7 @@ export default function ComboDetail() {
 
   const perk = perkText(combo);
   const saves = combo.individual_total - combo.price;
-  const totalGrams = combo.items.reduce((sum, i) => sum + i.grams, 0);
+  const totalGrams = combo.items.reduce((sum, i) => sum + (i.grams ?? 0), 0);
   const weight = totalGrams >= 1000 ? `${(totalGrams / 1000).toFixed(1).replace(/\.0$/, "")} kg` : `${totalGrams} g`;
 
   return (
@@ -115,7 +115,7 @@ export default function ComboDetail() {
                 <li key={i.title} className="flex justify-between gap-3 py-2.5 text-sm">
                   <span className="text-gray-800">{i.title}</span>
                   <span className="shrink-0 text-gray-600">
-                    {i.is_free ? <b className="text-green-700">Free</b> : approxGrams(i.grams)}
+                    {i.is_free ? <b className="text-green-700">Free</b> : i.label}
                   </span>
                 </li>
               ))}

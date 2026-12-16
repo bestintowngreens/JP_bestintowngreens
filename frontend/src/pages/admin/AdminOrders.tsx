@@ -16,7 +16,7 @@ interface OrderItem {
   price_snapshot: number;
   seller_fulfillment_status?: string | null;
   products?: { seller_id?: string | null } | null;
-  pack_contents?: { title: string; grams: number; is_free: boolean }[] | null;
+  pack_contents?: { title: string; label?: string; grams?: number | null; units?: number; unit_label?: string | null; is_free: boolean }[] | null;
 }
 
 interface Address {
@@ -195,7 +195,7 @@ export default function AdminOrders() {
                           </p>
                           {item.pack_contents && item.pack_contents.length > 0 && (
                             <p className="text-[11px] text-muted">
-                              Includes: {item.pack_contents.map((c) => `${c.title} ${c.is_free ? "(free)" : `${c.grams} g`}`).join(", ")}
+                              Includes: {item.pack_contents.map((c) => `${c.title} ${c.is_free ? "(free)" : c.label ?? `${c.grams} g`}`).join(", ")}
                             </p>
                           )}
                           <p className="text-[11px] capitalize text-muted">Fulfilment: {itemStatus === "packed" ? "Ready for pickup" : itemStatus}</p>

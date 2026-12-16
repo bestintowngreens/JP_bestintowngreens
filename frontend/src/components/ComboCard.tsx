@@ -5,7 +5,8 @@ import { packDeliveryLabel } from "../lib/packs";
 
 export interface ComboItemView {
   title: string;
-  grams: number;
+  label: string;
+  grams: number | null;
   is_free: boolean;
 }
 
@@ -88,7 +89,7 @@ export function ComboCard({ combo, to, addable = false }: { combo: ComboView; to
     }
   };
   const ribbon = ribbonText(combo);
-  const totalGrams = combo.items.reduce((sum, i) => sum + i.grams, 0);
+  const totalGrams = combo.items.reduce((sum, i) => sum + (i.grams ?? 0), 0);
   const weight = totalGrams >= 1000 ? `${(totalGrams / 1000).toFixed(1).replace(/\.0$/, "")} kg` : `${totalGrams} g`;
   const hasSaving = combo.individual_total > combo.price;
 

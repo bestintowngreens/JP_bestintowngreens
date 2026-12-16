@@ -1,10 +1,13 @@
-"""Combo packs: a mix of up to 10 products for one price.
+"""Combo packs: a mix of products for one price.
 
-Each product has a weight and a min/max gram range. The admin page splits the
-combo price across the products in grams. Rates come from each product's sale
-price and pack size, so the value updates whenever a product price changes.
-Customers see only active combos. Pre-orders are accepted, so stock never
-blocks a combo."""
+Each line is one of two kinds, decided by the product's pack size:
+  * Weight products (pack size in kg or g, e.g. "1 kg"): a portion in grams,
+    50 g steps, up to the pack. The price is the pack price scaled to the grams.
+  * Count products (pieces, bunches, packs): a whole number of units, 1 to 3.
+A freebie is the smallest step of its product: 50 g, or 1 unit.
+Prices come from each product's sale price, so a price change updates the combo.
+Customers see only active combos. Pre-orders are accepted, so stock never blocks a combo.
+"""
 import re
 from typing import List, Optional
 from uuid import UUID
@@ -13,8 +16,8 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from app.core.product_images import upload_product_image
-from app.core.roles import require_admin
 from app.core.product_visibility import is_publicly_visible
+from app.core.roles import require_admin
 from app.core.supabase_client import get_supabase
 
 router = APIRouter()
@@ -22,23 +25,22 @@ admin_router = APIRouter(dependencies=[Depends(require_admin)])
 
 MAX_ITEMS = 18
 MAX_FREE = 3
-GRAM_STEP = 50
+MIN_UNITS = 1
+MAX_UNITS = 3
+WEIGHT_STEP = 50
 MAX_GRAMS = 50000
 DISCOUNTS = (0, 2, 3, 5)
 COMBO_COLUMNS = "id, name, price, is_active, sort_order, discount_pct, free_herbs, image_url, created_at"
 ITEM_SELECT = (
-    "id, product_id, grams, weight, min_grams, max_grams, is_locked, is_free, "
-    "products(id, title, sale_price, unit_label, pack_size, stock_remaining, deleted_at)"
+    "id, product_id, units, grams, is_free, "
+    "products(id, title, sale_price, market_price, unit_label, pack_size, stock_remaining, deleted_at)"
 )
 
 
 class ItemIn(BaseModel):
     product_id: UUID
-    grams: int = Field(gt=0, le=MAX_GRAMS)
-    weight: int = Field(default=2, ge=1, le=5)
-    min_grams: int = Field(default=0, ge=0, le=MAX_GRAMS)
-    max_grams: int = Field(default=MAX_GRAMS, ge=0, le=MAX_GRAMS)
-    is_locked: bool = False
+    units: Optional[int] = None
+    grams: Optional[int] = None
     is_free: bool = False
 
 
@@ -62,26 +64,21 @@ class ComboPatch(BaseModel):
     items: Optional[List[ItemIn]] = None
 
 
-def _pack_kg(pack_size: Optional[str]) -> Optional[float]:
+def _pack_grams(pack_size: Optional[str]) -> Optional[float]:
+    """Grams in one selling pack, when the pack size is a weight (e.g. "1 kg", "500 g")."""
     m = re.match(r"\s*([\d.]+)\s*(kg|g)\b", pack_size or "", re.I)
     if not m:
         return None
     value = float(m.group(1))
-    return value if m.group(2).lower() == "kg" else value / 1000
-
-
-def _rate_per_kg(product: dict) -> Optional[float]:
-    kg = _pack_kg(product.get("pack_size"))
-    if not kg:
-        return None
-    return float(product.get("sale_price") or 0) / kg
+    grams = value * 1000 if m.group(2).lower() == "kg" else value
+    return grams if grams > 0 else None
 
 
 def _check_settings(discount_pct: int, free_herbs: bool) -> None:
     if discount_pct not in DISCOUNTS:
         raise HTTPException(400, "Discount must be 0, 2, 3 or 5 percent.")
     if free_herbs and discount_pct:
-        raise HTTPException(400, "Choose either a discount or free herbs, not both.")
+        raise HTTPException(400, "Choose either a discount or freebies, not both.")
 
 
 def _check_items(items: List[ItemIn]) -> None:
@@ -93,41 +90,56 @@ def _check_items(items: List[ItemIn]) -> None:
         raise HTTPException(400, f"A combo can have up to {MAX_FREE} freebies.")
     seen = set()
     for item in items:
-        if item.grams % GRAM_STEP:
-            raise HTTPException(400, "Amounts must be in steps of 50 g.")
-        if item.min_grams % GRAM_STEP or item.max_grams % GRAM_STEP:
-            raise HTTPException(400, "Min and max amounts must be in steps of 50 g.")
-        if item.min_grams > item.max_grams:
-            raise HTTPException(400, "A product's min amount can't be more than its max.")
         pid = str(item.product_id)
         if pid in seen:
             raise HTTPException(400, "The same product can only be added once to a combo.")
         seen.add(pid)
 
 
-def _check_products(sb, items: List[ItemIn]) -> None:
+def _normalize_items(sb, items: List[ItemIn]) -> list:
+    """Checks every line against its product's kind and returns the rows to store."""
     ids = [str(i.product_id) for i in items]
-    rows = sb.table("products").select("id, is_active, approval_status, deleted_at").in_("id", ids).execute().data or []
-    live = {str(r["id"]) for r in rows if is_publicly_visible(r)}
-    if len(live) != len(set(ids)):
-        raise HTTPException(400, "One or more products are not published or have been removed. Refresh and try again.")
+    found = (
+        sb.table("products")
+        .select("id, is_active, approval_status, deleted_at, pack_size, unit_label")
+        .in_("id", ids)
+        .execute()
+        .data
+        or []
+    )
+    products = {str(r["id"]): r for r in found}
+    rows = []
+    for item in items:
+        product = products.get(str(item.product_id))
+        if not product or not is_publicly_visible(product):
+            raise HTTPException(400, "One or more products are not published or have been removed. Refresh and try again.")
+        pack_grams = _pack_grams(product.get("pack_size"))
+        if pack_grams:
+            if item.is_free:
+                grams, units = WEIGHT_STEP, None
+            else:
+                if item.units is not None:
+                    raise HTTPException(400, f"{product['pack_size']} products are set in grams, not units.")
+                if item.grams is None or item.grams % WEIGHT_STEP or item.grams < WEIGHT_STEP:
+                    raise HTTPException(400, "Weight amounts must be whole steps of 50 g.")
+                if item.grams > max(WEIGHT_STEP, pack_grams):
+                    raise HTTPException(400, "A weight amount can't be more than one pack of that product.")
+                grams, units = item.grams, None
+        else:
+            if item.grams is not None:
+                raise HTTPException(400, "This product is counted in units, not grams.")
+            if item.is_free:
+                units, grams = MIN_UNITS, None
+            else:
+                if item.units is None or not (MIN_UNITS <= item.units <= MAX_UNITS):
+                    raise HTTPException(400, f"Each piece or bunch is {MIN_UNITS} to {MAX_UNITS} units.")
+                units, grams = item.units, None
+        rows.append({"product_id": str(item.product_id), "units": units, "grams": grams, "is_free": item.is_free})
+    return rows
 
 
-def _write_items(sb, combo_id: str, items: List[ItemIn]) -> None:
-    rows = [
-        {
-            "combo_id": combo_id,
-            "product_id": str(i.product_id),
-            "grams": i.grams,
-            "weight": i.weight,
-            "min_grams": i.min_grams,
-            "max_grams": i.max_grams,
-            "is_locked": i.is_locked,
-            "is_free": i.is_free,
-        }
-        for i in items
-    ]
-    sb.table("combo_items").insert(rows).execute()
+def _write_items(sb, combo_id: str, rows: list) -> None:
+    sb.table("combo_items").insert([{"combo_id": combo_id, **row} for row in rows]).execute()
 
 
 def _load(sb, combo_id: Optional[str] = None, active_only: bool = False) -> list:
@@ -139,23 +151,36 @@ def _load(sb, combo_id: Optional[str] = None, active_only: bool = False) -> list
     return query.order("sort_order").order("name").execute().data or []
 
 
+def _line_value(item: dict, product: dict) -> float:
+    price = float(product.get("sale_price") or 0)
+    if item.get("grams"):
+        pack_grams = _pack_grams(product.get("pack_size")) or WEIGHT_STEP
+        return round(item["grams"] / pack_grams * price, 2)
+    return round(int(item.get("units") or 0) * price, 2)
+
+
+def _line_label(item: dict, product: dict) -> str:
+    if item.get("grams"):
+        return f"{item['grams']} g"
+    return f"{int(item.get('units') or 0)} × {product.get('unit_label') or 'pack'}"
+
+
 def _public_view(combo: dict) -> dict:
-    """Customer view: product names and approximate grams, no per-item prices.
-    Totals are for the price comparison only."""
+    """Customer view: product names and amounts, no per-item prices. Totals are for the price comparison only."""
     lines, value, free_value, available = [], 0.0, 0.0, True
     for item in combo.get("combo_items") or []:
         product = item.get("products") or {}
-        rate = _rate_per_kg(product) if product and not product.get("deleted_at") else None
-        if rate is None:
+        if not product or product.get("deleted_at"):
             available = False
             continue
-        line = round(item["grams"] / 1000 * rate, 2)
+        line = _line_value(item, product)
         value += line
         if item.get("is_free"):
             free_value += line
         lines.append({
             "title": product["title"],
-            "grams": item["grams"],
+            "label": _line_label(item, product),
+            "grams": item.get("grams"),
             "is_free": bool(item.get("is_free")),
         })
     price = float(combo["price"])
@@ -180,28 +205,27 @@ def _admin_view(combo: dict) -> dict:
         product = item.get("products") or None
         product_view = None
         if product:
-            rate = _rate_per_kg(product)
-            line = round(item["grams"] / 1000 * rate, 2) if rate is not None else 0.0
+            line = _line_value(item, product)
             contents += line
             if not item.get("is_free"):
                 priced += line
+            mp = product.get("market_price")
             product_view = {
                 "id": str(product["id"]),
                 "title": product["title"],
                 "sale_price": float(product.get("sale_price") or 0),
+                "market_price": float(mp) if mp is not None else None,
                 "unit_label": product.get("unit_label"),
                 "pack_size": product.get("pack_size"),
+                "pack_grams": _pack_grams(product.get("pack_size")),
                 "stock_remaining": float(product.get("stock_remaining") or 0),
-                "rate_per_kg": round(rate, 2) if rate is not None else None,
             }
         items.append({
             "product_id": str(item["product_id"]),
-            "grams": item["grams"],
-            "weight": item["weight"],
-            "min_grams": item["min_grams"],
-            "max_grams": item["max_grams"],
-            "is_locked": item["is_locked"],
-            "is_free": item["is_free"],
+            "units": item.get("units"),
+            "grams": item.get("grams"),
+            "label": _line_label(item, product) if product else "",
+            "is_free": bool(item.get("is_free")),
             "product": product_view,
         })
     discount = int(combo.get("discount_pct") or 0)
@@ -223,7 +247,7 @@ def _admin_view(combo: dict) -> dict:
 
 @router.get("")
 def list_live_combos():
-    """Customer view: active combos whose products all have a weight."""
+    """Customer view: active combos whose products are all still on sale."""
     sb = get_supabase()
     combos = [_public_view(c) for c in _load(sb, active_only=True)]
     return {"items": [c for c in combos if c["available"]]}
@@ -244,6 +268,7 @@ def get_live_combo(combo_id: str):
 
 @admin_router.get("/products")
 def admin_product_picker():
+    """Only published products can go into a combo (same rule as the storefront)."""
     sb = get_supabase()
     rows = (
         sb.table("products")
@@ -254,16 +279,7 @@ def admin_product_picker():
         .data
         or []
     )
-    # Only published products (same rule as the storefront) can go into a combo.
-    rows = [r for r in rows if is_publicly_visible(r)]
-    for r in rows:
-        rate = _rate_per_kg(r)
-        r["rate_per_kg"] = round(rate, 2) if rate is not None else None
-        # Cost to us per kg, from the market price. Used for the combo margin.
-        kg = _pack_kg(r.get("pack_size"))
-        mp = r.get("market_price")
-        r["market_rate_per_kg"] = round(float(mp) / kg, 2) if (mp is not None and kg) else None
-    return {"items": rows}
+    return {"items": [r for r in rows if is_publicly_visible(r)]}
 
 
 @admin_router.get("")
@@ -280,7 +296,7 @@ def admin_create_combo(body: ComboIn):
     _check_settings(body.discount_pct, body.free_herbs)
     _check_items(body.items)
     sb = get_supabase()
-    _check_products(sb, body.items)
+    rows = _normalize_items(sb, body.items)
     created = (
         sb.table("combos")
         .insert({
@@ -298,7 +314,7 @@ def admin_create_combo(body: ComboIn):
         raise HTTPException(500, "Couldn't save the combo. Please try again.")
     combo_id = str(created[0]["id"])
     try:
-        _write_items(sb, combo_id, body.items)
+        _write_items(sb, combo_id, rows)
     except Exception:
         sb.table("combos").delete().eq("id", combo_id).execute()
         raise HTTPException(500, "Couldn't save the combo's products. Please try again.")
@@ -317,6 +333,11 @@ def admin_update_combo(combo_id: str, body: ComboPatch):
     herbs = body.free_herbs if body.free_herbs is not None else bool(current.get("free_herbs"))
     if body.discount_pct is not None or body.free_herbs is not None:
         _check_settings(discount, herbs)
+
+    rows = None
+    if body.items is not None:
+        _check_items(body.items)
+        rows = _normalize_items(sb, body.items)
 
     updates = {}
     if body.name is not None:
@@ -337,11 +358,9 @@ def admin_update_combo(combo_id: str, body: ComboPatch):
         updates["updated_at"] = "now()"
         sb.table("combos").update(updates).eq("id", combo_id).execute()
 
-    if body.items is not None:
-        _check_items(body.items)
-        _check_products(sb, body.items)
+    if rows is not None:
         sb.table("combo_items").delete().eq("combo_id", combo_id).execute()
-        _write_items(sb, combo_id, body.items)
+        _write_items(sb, combo_id, rows)
 
     return _admin_view(_load(sb, combo_id)[0])
 
