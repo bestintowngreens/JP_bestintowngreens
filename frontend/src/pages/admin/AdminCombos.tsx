@@ -117,6 +117,17 @@ export function kindOf(p: Product): Kind {
   };
 }
 
+// Moves an amount to the nearest whole step inside the product's range.
+export function clampQty(k: Kind, qty: number): number {
+  const steps = Math.round(qty / k.step);
+  return Math.min(k.max, Math.max(k.min, steps * k.step));
+}
+
+// The product's own selling unit, as the storefront shows it: its pack size, else its unit.
+export function packLabel(p: { pack_size: string | null; unit_label: string | null }): string {
+  return p.pack_size || p.unit_label || "pack";
+}
+
 // Random starting amount inside a product's own range.
 function randomQty(k: Kind): number {
   const choices = Math.floor((k.max - k.min) / k.step) + 1;
@@ -277,21 +288,26 @@ export default function AdminCombos() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Adjust amounts to the price whenever the price, the chosen products or product prices change.
+  // Keep every amount inside its product's own range, then adjust to the price
+  // whenever the price, the chosen products or product prices change.
   const price = Number(form.price) || 0;
   const vegKey = form.vegs.map((v) => v.product_id).join("|");
   useEffect(() => {
     setForm((f) => {
-      const target = Number(f.price) || 0;
       const kinds = f.vegs.map((v) => kindById(v.product_id));
-      if (!(target > 0) || f.vegs.length === 0 || kinds.some((k) => k === null)) return f;
-      const next = fitToPrice(
-        f.vegs.map((v, i) => {
-          const k = kinds[i]!;
-          return { min: k.min, max: k.max, step: k.step, pricePerStep: k.pricePerStep, qty: v.qty };
-        }),
-        target,
-      );
+      if (f.vegs.length === 0 || kinds.some((k) => k === null)) return f;
+      const clamped = f.vegs.map((v, i) => clampQty(kinds[i]!, v.qty));
+      const target = Number(f.price) || 0;
+      const next =
+        target > 0
+          ? fitToPrice(
+              f.vegs.map((_, i) => {
+                const k = kinds[i]!;
+                return { min: k.min, max: k.max, step: k.step, pricePerStep: k.pricePerStep, qty: clamped[i] };
+              }),
+              target,
+            )
+          : clamped;
       if (next.every((q, i) => q === f.vegs[i].qty)) return f;
       return { ...f, vegs: f.vegs.map((v, i) => ({ ...v, qty: next[i] })) };
     });
@@ -563,7 +579,7 @@ export default function AdminCombos() {
                   >
                     {qtyOptions.map((q) => (
                       <option key={q} value={q}>
-                        {k?.isWeight ? `${q} g` : q}
+                        {k?.isWeight ? `${q} g` : `${q} × ${p ? packLabel(p) : ""}`}
                       </option>
                     ))}
                   </select>
@@ -574,7 +590,7 @@ export default function AdminCombos() {
                     <span className="block text-gray-600">
                       {k.isWeight
                         ? `${line.qty} g of ${p.pack_size} · ₹${Math.round(p.sale_price)}`
-                        : `${line.qty} × ₹${Math.round(p.sale_price)} per ${p.unit_label || "pack"}`}
+                        : `${line.qty} × ₹${Math.round(p.sale_price)} per ${packLabel(p)}`}
                     </span>
                   )}
                 </div>

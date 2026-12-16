@@ -29,6 +29,8 @@ interface Product {
   stock_remaining: number;
   is_active: boolean;
   created_at: string;
+  pack_size: string | null;
+  unit_label: string | null;
 }
 
 interface PaginatedProducts {
@@ -603,6 +605,7 @@ export default function AdminProducts() {
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
                   <span className="font-body text-sm font-semibold text-ink">{inr(p.sale_price)}</span>
+                  <span className="font-body text-xs text-muted">{p.pack_size || p.unit_label || ""}</span>
                   <EditableStockCell product={p} onSaved={updateStock} />
                   <button
                     onClick={() => togglePublish(p)}
@@ -627,6 +630,7 @@ export default function AdminProducts() {
                   </th>
                   <SortHeader label="Title" sortKey="title" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
                   <SortHeader label="Price" sortKey="sale_price" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
+                  <th className="px-4 py-2.5 font-body text-xs font-bold uppercase tracking-wide text-muted">Unit</th>
                   <SortHeader label="Stock" sortKey="stock_remaining" activeKey={sortKey} dir={sortDir} onSort={handleSort} />
                   <th className="px-4 py-2.5 font-body text-xs font-bold uppercase tracking-wide text-muted">Status</th>
                   <th className="px-4 py-2.5 font-body text-xs font-bold uppercase tracking-wide text-muted text-right">Actions</th>
@@ -646,6 +650,7 @@ export default function AdminProducts() {
                     </td>
                     <td className="px-4 py-3 font-body text-sm text-ink">{p.title}</td>
                     <td className="px-4 py-3 font-body text-sm text-ink">{inr(p.sale_price)}</td>
+                    <td className="px-4 py-3 font-body text-sm text-ink">{p.pack_size || p.unit_label || "—"}</td>
                     <td className="px-4 py-3">
                       <EditableStockCell product={p} onSaved={updateStock} />
                     </td>

@@ -284,7 +284,7 @@ def list_products_for_admin(
 ):
     sb = get_supabase()
     query = sb.table("products").select(
-        "id, title, slug, sale_price, stock_remaining, is_active, created_at",
+        "id, title, slug, sale_price, stock_remaining, is_active, created_at, pack_size, unit_label",
         count="exact",
     )
 
