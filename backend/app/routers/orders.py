@@ -190,7 +190,7 @@ def _require_own_address(sb, address_id: str, user_id: str) -> dict:
     """
     row = (
         sb.table("addresses")
-        .select("id,pincode")
+        .select("id,pincode,lat,lng")
         .eq("id", address_id)
         .eq("user_id", user_id)
         .is_("deleted_at", "null")
