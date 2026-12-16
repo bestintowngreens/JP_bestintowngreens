@@ -30,7 +30,7 @@ export default function SellerProductForm() {
   const [salePrice, setSalePrice] = useState("");
   const [unitLabel, setUnitLabel] = useState("pack");
   const [packSize, setPackSize] = useState("");
-  const [stockTotal, setStockTotal] = useState("");
+  const [stockTotal, setStockTotal] = useState("50");
   const [dispatchHours, setDispatchHours] = useState("0");
   const [shippingCharge, setShippingCharge] = useState("0");
   const [isReturnable, setIsReturnable] = useState(false);

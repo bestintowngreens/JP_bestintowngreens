@@ -9,6 +9,7 @@ import { useToast } from "../../components/admin/Toast";
 import { Link } from "react-router-dom";
 import { Upload } from "lucide-react";
 import { adminApi } from "../../lib/adminApi";
+import { friendlyError } from "../../lib/errorMessage";
 import {
   Search,
   ChevronDown,
@@ -66,6 +67,75 @@ function StockCell({ stock }: { stock: number }) {
     );
   }
   return <span className="font-body text-sm text-ink">{stock}</span>;
+}
+
+// Click the stock number to change it in place. Saves on Enter or when you click
+// away; Escape cancels. Uses the same update route as the product form.
+function EditableStockCell({ product, onSaved }: { product: Product; onSaved: (id: string, stock: number) => void }) {
+  const toast = useToast();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const start = () => {
+    setDraft(String(product.stock_remaining));
+    setEditing(true);
+  };
+
+  const save = async () => {
+    setEditing(false);
+    const n = Number(draft);
+    if (draft.trim() === "" || !Number.isInteger(n) || n < 0) {
+      toast.error("Stock must be a whole number, 0 or more");
+      return;
+    }
+    if (n === product.stock_remaining) return;
+    setSaving(true);
+    try {
+      await adminApi.patch(`/admin/products/${product.id}`, { stock_remaining: n });
+      onSaved(product.id, n);
+      toast.success("Stock updated");
+    } catch (err: any) {
+      toast.error(friendlyError(err, "Couldn't update stock"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        type="number"
+        min={0}
+        inputMode="numeric"
+        value={draft}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Escape") {
+            setDraft(String(product.stock_remaining));
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+        className="w-24 rounded-md border border-ink/20 px-2 py-1 font-mono text-sm"
+      />
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={start}
+      disabled={saving}
+      title="Click to change stock"
+      className="rounded-md px-1 -mx-1 text-left underline decoration-dotted underline-offset-4 hover:bg-ink/5 disabled:opacity-50"
+    >
+      <StockCell stock={product.stock_remaining} />
+    </button>
+  );
 }
 
 function SortHeader({
@@ -209,6 +279,8 @@ function RowActionsMenu({
 export default function AdminProducts() {
   const toast = useToast();
   const [products, setProducts] = useState<Product[]>([]);
+  const updateStock = (id: string, stock: number) =>
+    setProducts((prev) => prev.map((p) => (p.id === id ? { ...p, stock_remaining: stock } : p)));
   const [priceUpdating, setPriceUpdating] = useState(false);
   const [pendingPriceFile, setPendingPriceFile] = useState<File | null>(null);
   const [priceResult, setPriceResult] = useState<{ updated: number; would_update: number; dry_run: boolean; errors?: { row: number; sku: string; message: string }[] } | null>(null);
@@ -531,7 +603,7 @@ export default function AdminProducts() {
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
                   <span className="font-body text-sm font-semibold text-ink">{inr(p.sale_price)}</span>
-                  <StockCell stock={p.stock_remaining} />
+                  <EditableStockCell product={p} onSaved={updateStock} />
                   <button
                     onClick={() => togglePublish(p)}
                     className={`rounded-full px-2.5 py-1 font-body text-xs font-bold ${
@@ -575,7 +647,7 @@ export default function AdminProducts() {
                     <td className="px-4 py-3 font-body text-sm text-ink">{p.title}</td>
                     <td className="px-4 py-3 font-body text-sm text-ink">{inr(p.sale_price)}</td>
                     <td className="px-4 py-3">
-                      <StockCell stock={p.stock_remaining} />
+                      <EditableStockCell product={p} onSaved={updateStock} />
                     </td>
                     <td className="px-4 py-3">
                       <button

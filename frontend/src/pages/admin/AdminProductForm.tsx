@@ -53,7 +53,7 @@ export default function AdminProductForm() {
   };
   const [unitLabel, setUnitLabel] = useState("pack");
   const [packSize, setPackSize] = useState("");
-  const [stockTotal, setStockTotal] = useState("");
+  const [stockTotal, setStockTotal] = useState("50");
 
   useEffect(() => {
     loadStockHistory();
@@ -177,7 +177,7 @@ export default function AdminProductForm() {
     setUnitLabel("pack");
     setPackSize("");
     setDispatchHours("0");
-    setStockTotal("");
+    setStockTotal("50");
     setShippingCharge("0");
     setIsReturnable(false);
     setReturnWindowDays("7");
@@ -422,6 +422,9 @@ export default function AdminProductForm() {
             <input
               type="number"
               value={stockTotal}
+              min={0}
+              inputMode="numeric"
+              onFocus={(e) => e.target.select()}
               onChange={(e) => setStockTotal(e.target.value)}
               className="w-full rounded-md border border-ink/15 px-3 py-2.5 font-mono text-sm"
             />
@@ -434,6 +437,9 @@ export default function AdminProductForm() {
               <input
                 type="number"
                 value={stockRemaining}
+                min={0}
+                inputMode="numeric"
+                onFocus={(e) => e.target.select()}
                 onChange={(e) => setStockRemaining(e.target.value)}
                 className="w-full rounded-md border border-ink/15 px-3 py-2.5 font-mono text-sm"
               />

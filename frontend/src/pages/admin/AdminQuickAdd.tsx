@@ -16,7 +16,7 @@ interface Row {
   stock: string;
 }
 
-const BLANK: Row = { title: "", unitLabel: "kg", packSize: "", marketPrice: "", stock: "" };
+const BLANK: Row = { title: "", unitLabel: "kg", packSize: "", marketPrice: "", stock: "50" };
 const UNITS = ["kg", "g", "litre", "ml", "piece", "pack", "dozen", "bunch"];
 const slugify = (t: string) => t.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
