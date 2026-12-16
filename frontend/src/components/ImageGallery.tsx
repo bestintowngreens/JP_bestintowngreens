@@ -92,7 +92,7 @@ export default function ImageGallery({ images, productName }: ImageGalleryProps)
         <img
           src={activeImage}
           alt={productName}
-          className="aspect-[3/4] w-full object-cover"
+          className="aspect-[3/4] w-full object-contain bg-white"
         />
 
         {/* Zoom overlay - desktop only */}
@@ -142,7 +142,7 @@ export default function ImageGallery({ images, productName }: ImageGalleryProps)
                   : "border-transparent hover:border-gray-300"
               }`}
             >
-              <img src={img.url} alt="" className="h-full w-full object-cover" />
+              <img src={img.url} alt="" className="h-full w-full object-contain" />
             </button>
           ))}
         </div>
@@ -194,7 +194,7 @@ export default function ImageGallery({ images, productName }: ImageGalleryProps)
                     i === activeIndex ? "border-white" : "border-white/30"
                   }`}
                 >
-                  <img src={img.url} alt="" className="h-full w-full object-cover" />
+                  <img src={img.url} alt="" className="h-full w-full object-contain" />
                 </button>
               ))}
             </div>

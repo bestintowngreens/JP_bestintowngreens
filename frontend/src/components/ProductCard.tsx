@@ -108,7 +108,7 @@ export default function ProductCard({ product, compact = true }: ProductCardProp
             src={primaryImage}
             alt=""
             loading="lazy"
-            className={`h-full w-full object-cover ${outOfStock ? "opacity-60" : ""}`}
+            className={`h-full w-full object-contain ${outOfStock ? "opacity-60" : ""}`}
           />
         </Link>
 

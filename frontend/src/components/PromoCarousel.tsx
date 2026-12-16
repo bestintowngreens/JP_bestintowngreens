@@ -21,8 +21,8 @@ const REVEAL_MS = 900; // circle reveal length
 const CSS = `
 .pz-slide{position:absolute;inset:0;opacity:0;clip-path:circle(0% at 85% 50%);z-index:0;transition:clip-path ${REVEAL_MS}ms cubic-bezier(.7,0,.2,1),opacity .5s ease}
 .pz-slide.is-active{opacity:1;clip-path:circle(150% at 85% 50%);z-index:1}
-.pz-img{transform:scale(1.12);transition:transform 8s ease-out}
-.pz-slide.is-active .pz-img{transform:scale(1.02)}
+.pz-img{transform:none;transition:none}
+.pz-slide.is-active .pz-img{transform:none}
 @media (max-width:639px){.pz-img,.pz-slide.is-active .pz-img{transform:none}}
 .pz-progress{position:absolute;inset:0;background:#0C831F;transform-origin:left;transform:scaleX(0);animation-name:pzFill;animation-timing-function:linear;animation-fill-mode:forwards}
 @keyframes pzFill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
@@ -191,7 +191,7 @@ export default function PromoCarousel() {
               loading={i === 0 ? "eager" : "lazy"}
               fetchPriority={i === 0 ? "high" : "auto"}
               decoding="async"
-              className="pz-img h-full w-full object-contain sm:object-cover"
+              className="pz-img h-full w-full object-contain"
             />
           ) : (
             <div

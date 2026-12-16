@@ -101,7 +101,7 @@ export function ComboCard({ combo, to, addable = false }: { combo: ComboView; to
             alt={combo.name}
             loading="lazy"
             decoding="async"
-            className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+            className="h-full w-full object-contain transition duration-300"
           />
         ) : (
           <div className="flex h-full items-center justify-center p-4 text-center font-body text-lg font-extrabold text-white">
