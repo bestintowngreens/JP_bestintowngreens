@@ -94,14 +94,14 @@ export function ComboCard({ combo, to, addable = false }: { combo: ComboView; to
 
   const inner = (
     <>
-      <div className="relative aspect-square w-full overflow-hidden bg-gradient-to-br from-brand-green to-brand-ink">
+      <div className={`relative w-full overflow-hidden bg-gradient-to-br from-brand-green to-brand-ink ${combo.image_url ? "" : "aspect-square"}`}>
         {combo.image_url ? (
           <img
             src={combo.image_url}
             alt={combo.name}
             loading="lazy"
             decoding="async"
-            className="h-full w-full object-contain transition duration-300"
+            className="block h-auto w-full transition duration-300"
           />
         ) : (
           <div className="flex h-full items-center justify-center p-4 text-center font-body text-lg font-extrabold text-white">
