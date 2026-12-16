@@ -115,6 +115,7 @@ export default function AdminPromotions() {
     if (form.link_kind === "product") return form.product_slug.trim() ? `/product/${form.product_slug.trim()}` : "";
     if (form.link_kind === "combo") return form.combo_id ? `/combo/${form.combo_id}` : "";
     if (form.link_kind === "category") return form.category_slug ? `/category/${form.category_slug}` : "";
+    if (form.link_kind === "combos") return "/combos";
     return form.link_path;
   };
 
@@ -211,6 +212,7 @@ export default function AdminPromotions() {
           >
             <option value="product">A product</option>
             <option value="combo">A combo pack</option>
+            <option value="combos">All combo packs (one page)</option>
             <option value="category">A category</option>
             <option value="page">A page (shop, support, FAQs…)</option>
           </select>
@@ -221,6 +223,7 @@ export default function AdminPromotions() {
             {form.link_kind === "combo" && "Combo pack"}
             {form.link_kind === "category" && "Category"}
             {form.link_kind === "page" && "Page"}
+            {form.link_kind === "combos" && "Opens the page with every combo pack"}
           </span>
           {form.link_kind === "product" && (
             <input

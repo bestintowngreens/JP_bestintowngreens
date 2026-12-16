@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { ComboCard, ComboView } from "./ComboCard";
 
@@ -33,6 +34,9 @@ export default function ComboRail() {
           <h2 className="font-body text-xl font-extrabold text-gray-900">Combo packs</h2>
           <p className="text-xs text-gray-500">Mixed to a set price. Tap to see what's inside.</p>
         </div>
+        <Link to="/combos" className="shrink-0 text-sm font-semibold text-brand-green hover:underline">
+          See all
+        </Link>
       </div>
       <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth px-4 pb-3 md:gap-4 md:px-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {ordered.map((c) => (
