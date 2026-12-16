@@ -10,6 +10,7 @@ import { DELIVERY_FEE, FREE_DELIVERY_MIN, MIN_ORDER_VALUE, PACKING_FEE, shipping
 import { BuyNowItem, CartItem } from "../lib/types";
 import { AlertCircle, Loader2, ShieldCheck } from "lucide-react";
 import LocationFields from "../components/LocationFields";
+import MapPinPicker from "../components/MapPinPicker";
 import PhoneInput, { isPhoneIncomplete } from "../components/PhoneInput";
 
 declare global {
@@ -50,6 +51,9 @@ export default function Checkout() {
   const [addressLoadFailed, setAddressLoadFailed] = useState(false);
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
   const [addingNew, setAddingNew] = useState(false);
+  // A new address needs a map pin: the server only delivers to a pinned spot inside the service area.
+  const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
+  const [showMap, setShowMap] = useState(false);
 
   const [address, setAddress] = useState<AddressForm>({
     full_name: "",
@@ -153,13 +157,18 @@ export default function Checkout() {
       }
     }
 
+    if ((addingNew || !addressId) && !pin) {
+      setError("Please pin your exact delivery location on the map.");
+      return;
+    }
+
     setPlacing(true);
     try {
       if (addingNew || !addressId) {
         const { data: userData } = await supabase.auth.getUser();
         const { data: addressRow, error: addressErr } = await supabase
           .from("addresses")
-          .insert({ ...address, user_id: userData.user?.id, is_default: savedAddresses.length === 0 })
+          .insert({ ...address, lat: pin?.lat ?? null, lng: pin?.lng ?? null, user_id: userData.user?.id, is_default: savedAddresses.length === 0 })
           .select()
           .single();
         if (addressErr) throw addressErr;
@@ -507,6 +516,23 @@ export default function Checkout() {
                       ← Use a saved address instead
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setShowMap(true)}
+                    className={`w-full rounded-xl border px-3 py-2.5 font-body text-sm font-semibold ${pin ? "border-emerald-700 bg-green-50 text-green-800" : "border-pink text-pink"}`}
+                  >
+                    {pin ? "Location pinned · change pin" : "Pin exact delivery location on map *"}
+                  </button>
+                  <MapPinPicker
+                    isOpen={showMap}
+                    start={pin}
+                    accuracy={null}
+                    onClose={() => setShowMap(false)}
+                    onConfirm={async (point) => {
+                      setPin(point);
+                      setShowMap(false);
+                    }}
+                  />
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <input
                       placeholder="Full name *"
