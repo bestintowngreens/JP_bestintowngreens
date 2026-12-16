@@ -85,36 +85,26 @@ export default function Checkout() {
   const [deliveryMode, setDeliveryMode] = useState<"express" | "same_day" | "scheduled">("scheduled");
   const [deliveryDate, setDeliveryDate] = useState(tomorrow);
   const [deliverySlot, setDeliverySlot] = useState("09:00-12:00");
-  // Admin switches per PIN code (serviceable_pincodes). Express and same-day stay
-  // off unless admin turns them on for the customer's PIN; scheduled can be paused.
-  type PinSwitches = { express: boolean; same_day: boolean; scheduled: boolean };
-  const [pinSwitches, setPinSwitches] = useState<Record<string, PinSwitches>>({});
+  // Admin's global ordering switches. Express and same-day stay off unless admin
+  // turns them on; scheduled delivery can be paused; all ordering can be paused.
+  type DeliverySwitches = { accepting: boolean; express: boolean; same_day: boolean; scheduled: boolean };
+  const [switches, setSwitches] = useState<DeliverySwitches>({ accepting: true, express: false, same_day: false, scheduled: true });
   useEffect(() => {
-    supabase
-      .from("serviceable_pincodes")
-      .select("pincode,express_enabled,same_day_enabled,scheduled_enabled")
-      .eq("is_active", true)
-      .then(({ data }) => {
-        const map: Record<string, PinSwitches> = {};
-        (data ?? []).forEach((r: any) => {
-          map[String(r.pincode).trim()] = {
-            express: r.express_enabled === true,
-            same_day: r.same_day_enabled === true,
-            scheduled: r.scheduled_enabled === true,
-          };
-        });
-        setPinSwitches(map);
+    supabase.rpc("get_delivery_settings").then(({ data, error }) => {
+      const row: any = Array.isArray(data) ? data[0] : data;
+      if (error || !row) return;
+      setSwitches({
+        accepting: row.accepting_orders === true,
+        express: row.express_enabled === true,
+        same_day: row.same_day_enabled === true,
+        scheduled: row.scheduled_enabled === true,
       });
+    });
   }, []);
-  const selectedPincode = String(
-    (addingNew ? address.pincode : savedAddresses.find((a) => a.id === selectedAddressId)?.pincode) || address.pincode || ""
-  ).trim();
-  const switches: PinSwitches = pinSwitches[selectedPincode] ?? { express: false, same_day: false, scheduled: false };
-  const expressOn = switches.express;
-  const sameDayOn = switches.same_day && availableTodaySlots.length > 0;
-  const scheduledOn = switches.scheduled;
-  // If the customer had picked express or same-day and the PIN is switched off
-  // (or they changed address), fall back to the next-day scheduled option.
+  const expressOn = switches.accepting && switches.express;
+  const sameDayOn = switches.accepting && switches.same_day && availableTodaySlots.length > 0;
+  const scheduledOn = switches.accepting && switches.scheduled;
+  // If express or same-day was picked and admin switches it off, fall back to scheduled.
   useEffect(() => {
     if ((deliveryMode === "express" && !expressOn) || (deliveryMode === "same_day" && !sameDayOn)) {
       setDeliveryMode("scheduled");
@@ -517,7 +507,7 @@ export default function Checkout() {
                 </label>
               </div>
               <p className="text-[11px] leading-relaxed text-muted">
-                Pay now and your order is delivered fresh tomorrow at the earliest. Express and same-day delivery are offered only where DailyGrabs has switched them on for your area. *Express is a delivery request, subject to stock and local delivery capacity.
+                Pay now and your order is delivered fresh tomorrow at the earliest. Express and same-day delivery are offered only when DailyGrabs has switched them on. *Express is a delivery request, subject to stock and local delivery capacity.
               </p>
             </div>
             )}

@@ -301,21 +301,23 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
 
     if payload.delivery_mode not in {"express", "same_day", "scheduled"}:
         raise HTTPException(400, "Please choose a valid delivery option.")
-    # Admin switches, per PIN code (serviceable_pincodes). A missing row or a
-    # switch that is not explicitly true counts as OFF.
-    pin_row = (
-        sb.table("serviceable_pincodes")
-        .select("express_enabled,same_day_enabled,scheduled_enabled")
-        .eq("pincode", address["pincode"])
+    # Admin's global ordering switches (delivery_settings, one row). Coverage is the
+    # 5 km locality area checked above; PIN codes are not used for any of this.
+    settings_row = (
+        sb.table("delivery_settings")
+        .select("accepting_orders,express_enabled,same_day_enabled,scheduled_enabled")
+        .eq("id", 1)
         .maybe_single()
         .execute()
     )
-    pin_switches = pin_row.data if pin_row and pin_row.data else {}
-    if payload.delivery_mode == "express" and pin_switches.get("express_enabled") is not True:
+    switches = settings_row.data if settings_row and settings_row.data else {}
+    if switches.get("accepting_orders") is not True:
+        raise HTTPException(400, "We're not accepting orders right now. Please try again later.")
+    if payload.delivery_mode == "express" and switches.get("express_enabled") is not True:
         raise HTTPException(400, "Express delivery is not available right now. Please choose a delivery slot.")
-    if payload.delivery_mode == "same_day" and pin_switches.get("same_day_enabled") is not True:
+    if payload.delivery_mode == "same_day" and switches.get("same_day_enabled") is not True:
         raise HTTPException(400, "Same-day delivery is not available right now. Please choose a delivery slot.")
-    if payload.delivery_mode == "scheduled" and pin_switches.get("scheduled_enabled") is not True:
+    if payload.delivery_mode == "scheduled" and switches.get("scheduled_enabled") is not True:
         raise HTTPException(400, "Delivery slots are paused right now. Please try again later.")
     india_now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
     india_today = india_now.date()
@@ -534,9 +536,25 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
             error_tracking.capture(e, order_id=order["id"], stage="reserve_delivery_slot")
             raise HTTPException(500, "Could not reserve a delivery slot. Please try again in a moment.")
 
-    sb.table("order_items").insert(
-        [{**vi, "order_id": order["id"]} for vi in verified_items]
-    ).execute()
+    # PostgREST bulk inserts need every row to have the same keys. Product lines
+    # have no pack_contents and pack lines have no product_id, so give every row
+    # all three columns (None where they don't apply) before inserting.
+    item_rows = [
+        {"product_id": None, "combo_id": None, "pack_contents": None, **vi, "order_id": order["id"]}
+        for vi in verified_items
+    ]
+    try:
+        sb.table("order_items").insert(item_rows).execute()
+    except Exception as e:
+        error_tracking.capture(e, order_id=order["id"], stage="insert_order_items")
+        try:
+            sb.rpc("restore_stock_batch", {"p_items": items_for_reservation}).execute()
+            sb.table("orders").update({"status": "cancelled", "reserved_until": None}).eq("id", order["id"]).execute()
+            if payload.delivery_date:
+                release_delivery_slot_for_unpaid_order(sb, order["id"])
+        except Exception as rollback_error:
+            error_tracking.capture(rollback_error, order_id=order["id"], stage="order_items_rollback")
+        raise HTTPException(500, "Could not save your order items. Please try again.")
 
     # --- Atomic coupon claim ---
     # _get_active_coupon() above is only a friendly early check: between it

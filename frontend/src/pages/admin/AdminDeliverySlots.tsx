@@ -121,6 +121,34 @@ export default function AdminDeliverySlots() {
     }
   };
 
+  type DeliverySettings = { accepting_orders: boolean; express_enabled: boolean; same_day_enabled: boolean; scheduled_enabled: boolean };
+  const [settings, setSettings] = useState<DeliverySettings>({ accepting_orders: true, express_enabled: false, same_day_enabled: false, scheduled_enabled: true });
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  useEffect(() => {
+    adminApi
+      .get<DeliverySettings>("/admin/delivery-settings")
+      .then(({ data }) => setSettings(data))
+      .catch((err: any) => toast.error(friendlyError(err, "Couldn't load ordering settings")))
+      .finally(() => setSettingsLoaded(true));
+  }, []);
+  const changeSetting = async (key: keyof DeliverySettings, value: boolean) => {
+    const previous = settings;
+    setSettings({ ...settings, [key]: value });
+    try {
+      const { data } = await adminApi.patch<DeliverySettings>("/admin/delivery-settings", { [key]: value });
+      setSettings(data);
+    } catch (err: any) {
+      setSettings(previous);
+      toast.error(friendlyError(err, "Couldn't update ordering settings"));
+    }
+  };
+  const toggles: { key: keyof DeliverySettings; label: string; hint: string }[] = [
+    { key: "accepting_orders", label: "Accepting orders", hint: "Turn off to pause checkout for all customers." },
+    { key: "scheduled_enabled", label: "Scheduled delivery", hint: "Pay now; delivered fresh the next day at the earliest." },
+    { key: "express_enabled", label: "Express (within 4 hours)", hint: "Off until you turn it on." },
+    { key: "same_day_enabled", label: "Same-day slots", hint: "Off until you turn it on." },
+  ];
+
   if (loading) return <BrandedLoader />;
 
   if (areas.length === 0) {
@@ -133,10 +161,30 @@ export default function AdminDeliverySlots() {
 
   return (
     <div className="space-y-6">
+      <div className="rounded-card border border-border bg-white p-4 space-y-3">
+        <h2 className="font-display text-base font-bold text-ink">Ordering</h2>
+        {!settingsLoaded && <p className="font-body text-sm text-gray-500">Loading…</p>}
+        {toggles.map((t) => (
+          <label key={t.key} className="flex items-start justify-between gap-4 font-body text-sm">
+            <span>
+              <span className="block font-semibold text-ink">{t.label}</span>
+              <span className="block text-xs text-gray-500">{t.hint}</span>
+            </span>
+            <input
+              type="checkbox"
+              checked={settings[t.key]}
+              disabled={!settingsLoaded}
+              onChange={(e) => changeSetting(t.key, e.target.checked)}
+              className="mt-1 h-4 w-4"
+            />
+          </label>
+        ))}
+      </div>
+
       <div>
         <h1 className="font-display text-2xl font-bold text-ink">Delivery slots</h1>
         <p className="mt-1 font-body text-sm text-gray-500">
-          Set how many orders each slot can take. A slot with no capacity set can't be booked.
+          Slots run every day unless ordering is paused above. Capacity below is recorded but no longer blocks orders.
         </p>
       </div>
 

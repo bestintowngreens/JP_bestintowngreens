@@ -461,6 +461,41 @@ def update_pricing_settings(payload: PricingSettingsIn):
     return {"default_markup_pct": payload.default_markup_pct}
 
 
+DELIVERY_SETTING_FIELDS = ("accepting_orders", "express_enabled", "same_day_enabled", "scheduled_enabled")
+
+
+class DeliverySettingsIn(BaseModel):
+    accepting_orders: bool | None = None
+    express_enabled: bool | None = None
+    same_day_enabled: bool | None = None
+    scheduled_enabled: bool | None = None
+
+
+@router.get("/delivery-settings")
+def get_delivery_settings():
+    sb = get_supabase()
+    row = (
+        sb.table("delivery_settings")
+        .select(",".join(DELIVERY_SETTING_FIELDS))
+        .eq("id", 1)
+        .maybe_single()
+        .execute()
+        .data
+    )
+    return row or {"accepting_orders": True, "express_enabled": False, "same_day_enabled": False, "scheduled_enabled": True}
+
+
+@router.patch("/delivery-settings")
+def update_delivery_settings(payload: DeliverySettingsIn):
+    changes = {f: getattr(payload, f) for f in DELIVERY_SETTING_FIELDS if getattr(payload, f) is not None}
+    if not changes:
+        raise HTTPException(400, "Nothing to change")
+    sb = get_supabase()
+    changes["updated_at"] = datetime.now(timezone.utc).isoformat()
+    sb.table("delivery_settings").update(changes).eq("id", 1).execute()
+    return get_delivery_settings()
+
+
 def suggested_price(market_price, markup_pct) -> int | None:
     """Same rule as the database function suggested_sale_price: market x (1 + markup), whole rupees, half up."""
     if market_price is None:
