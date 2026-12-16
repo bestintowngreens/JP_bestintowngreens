@@ -301,6 +301,22 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
 
     if payload.delivery_mode not in {"express", "same_day", "scheduled"}:
         raise HTTPException(400, "Please choose a valid delivery option.")
+    # Admin switches, per PIN code (serviceable_pincodes). A missing row or a
+    # switch that is not explicitly true counts as OFF.
+    pin_row = (
+        sb.table("serviceable_pincodes")
+        .select("express_enabled,same_day_enabled,scheduled_enabled")
+        .eq("pincode", address["pincode"])
+        .maybe_single()
+        .execute()
+    )
+    pin_switches = pin_row.data if pin_row and pin_row.data else {}
+    if payload.delivery_mode == "express" and pin_switches.get("express_enabled") is not True:
+        raise HTTPException(400, "Express delivery is not available right now. Please choose a delivery slot.")
+    if payload.delivery_mode == "same_day" and pin_switches.get("same_day_enabled") is not True:
+        raise HTTPException(400, "Same-day delivery is not available right now. Please choose a delivery slot.")
+    if payload.delivery_mode == "scheduled" and pin_switches.get("scheduled_enabled") is not True:
+        raise HTTPException(400, "Delivery slots are paused right now. Please try again later.")
     india_now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
     india_today = india_now.date()
     if payload.delivery_mode in {"express", "same_day"} and not payload.delivery_date:
@@ -325,6 +341,8 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
         raise HTTPException(400, "Please choose the express delivery option.")
     if payload.delivery_mode == "scheduled" and payload.delivery_slot not in valid_slots:
         raise HTTPException(400, "Please choose a valid delivery slot.")
+    if payload.delivery_mode == "scheduled" and (not payload.delivery_date or payload.delivery_date <= india_today.isoformat()):
+        raise HTTPException(400, "Scheduled delivery starts tomorrow at the earliest. Please choose a date from tomorrow onward.")
     if payload.delivery_mode == "scheduled" and payload.delivery_date == india_today.isoformat() and payload.delivery_slot:
         if not slot_is_bookable_today(payload.delivery_slot, india_now):
             raise HTTPException(400, "That slot is too soon. Please choose a later slot or a future date.")
@@ -365,21 +383,6 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
                 400,
                 f"Insufficient stock for '{product.data['title']}'. Only {product.data['stock_remaining']} left."
             )
-
-        prep_hours = max(0, int(product.data.get("dispatch_hours") or 0))
-        if prep_hours:
-            if payload.delivery_mode == "express":
-                delivery_start = india_now + timedelta(hours=4)
-            elif payload.delivery_date and payload.delivery_slot in valid_slots:
-                from datetime import date
-                chosen_day = date.fromisoformat(payload.delivery_date)
-                slot_start = int(payload.delivery_slot[:2])
-                delivery_start = datetime.combine(chosen_day, datetime.min.time()).replace(tzinfo=india_now.tzinfo) + timedelta(hours=slot_start)
-            else:
-                raise HTTPException(400, f"'{product.data['title']}' needs {prep_hours} hours of preparation. Please choose a future delivery slot.")
-            earliest_ready = india_now + timedelta(hours=prep_hours)
-            if delivery_start < earliest_ready:
-                raise HTTPException(400, f"'{product.data['title']}' needs {prep_hours} hours of preparation. Please choose a later delivery slot.")
 
         real_price = float(product.data["sale_price"])
         subtotal += real_price * item.quantity
