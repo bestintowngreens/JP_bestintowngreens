@@ -161,40 +161,60 @@ export default function Account() {
       return;
     }
 
+    const payload = {
+      user_id: user.id,
+      full_name: form.full_name.trim(),
+      phone: form.phone.trim(),
+      line1: form.line1.trim(),
+      line2: form.line2.trim() || null,
+      city: form.city.trim(),
+      state: form.state.trim(),
+      pincode: form.pincode.trim(),
+      country: form.country,
+      district: form.district.trim(),
+      landmark: form.landmark.trim() || null,
+      address_type: form.address_type,
+      is_default: form.is_default,
+      lat: form.lat,
+      lng: form.lng,
+    };
+
+    const before = addresses;
+    const editing = editingId;
+    const tempId = `tmp-${Date.now()}`;
+    const clearOthers = (list: Address[]) => (payload.is_default ? list.map((a) => ({ ...a, is_default: false })) : list);
+
+    // Show the address straight away and close the form. The form is only cleared
+    // once the server has saved, so a failure can reopen it with everything still typed.
+    if (editing) {
+      setAddresses(clearOthers(before).map((a) => (a.id === editing ? ({ ...a, ...payload, id: a.id } as Address) : a)));
+    } else {
+      setAddresses([...clearOthers(before), { ...payload, id: tempId } as unknown as Address]);
+    }
+    setShowForm(false);
+    setEditingId(null);
     setSaving(true);
+
     try {
-      const payload = {
-        user_id: user.id,
-        full_name: form.full_name.trim(),
-        phone: form.phone.trim(),
-        line1: form.line1.trim(),
-        line2: form.line2.trim() || null,
-        city: form.city.trim(),
-        state: form.state.trim(),
-        pincode: form.pincode.trim(),
-        country: form.country,
-        district: form.district.trim(),
-        landmark: form.landmark.trim() || null,
-        address_type: form.address_type,
-        is_default: form.is_default,
-        lat: form.lat,
-        lng: form.lng,
-      };
-
-      if (form.is_default) {
-        await supabase.from("addresses").update({ is_default: false }).eq("user_id", user.id);
+      if (payload.is_default) {
+        const { error } = await supabase.from("addresses").update({ is_default: false }).eq("user_id", user.id);
+        if (error) throw error;
       }
-
-      if (editingId) {
-        await supabase.from("addresses").update(payload).eq("id", editingId);
+      if (editing) {
+        const { error } = await supabase.from("addresses").update(payload).eq("id", editing);
+        if (error) throw error;
       } else {
-        await supabase.from("addresses").insert(payload);
+        const { data: row, error } = await supabase.from("addresses").insert(payload).select().single();
+        if (error) throw error;
+        setAddresses((cur) => cur.map((a) => (a.id === tempId ? (row as Address) : a)));
       }
-
-      setShowForm(false);
-      setEditingId(null);
       resetForm();
-      await fetchData();
+      fetchData();
+    } catch {
+      setAddresses(before);
+      setEditingId(editing);
+      setShowForm(true);
+      window.alert("Couldn't save this address. Please check it and try again.");
     } finally {
       setSaving(false);
     }
@@ -202,20 +222,34 @@ export default function Account() {
 
   const handleDelete = async (id: string) => {
     // Past orders keep pointing at the address, so it is hidden rather than removed.
+    const before = addresses;
+    setDeleteTarget(null);
+    setAddresses((cur) => cur.filter((a) => a.id !== id));
     const { error: deleteErr } = await supabase
       .from("addresses")
       .update({ deleted_at: new Date().toISOString(), is_default: false })
       .eq("id", id);
-    setDeleteTarget(null);
-    if (deleteErr) window.alert("Couldn't delete this address. Please try again.");
-    await fetchData();
+    if (deleteErr) {
+      setAddresses(before);
+      window.alert("Couldn't delete this address. Please try again.");
+      return;
+    }
+    fetchData();
   };
 
   const handleSetDefault = async (id: string) => {
     if (!user) return;
-    await supabase.from("addresses").update({ is_default: false }).eq("user_id", user.id);
-    await supabase.from("addresses").update({ is_default: true }).eq("id", id);
-    await fetchData();
+    const before = addresses;
+    setAddresses((cur) => cur.map((a) => ({ ...a, is_default: a.id === id })));
+    const rollback = () => {
+      setAddresses(before);
+      window.alert("Couldn't change your default address. Please try again.");
+    };
+    const { error: clearErr } = await supabase.from("addresses").update({ is_default: false }).eq("user_id", user.id);
+    if (clearErr) return rollback();
+    const { error: setErr } = await supabase.from("addresses").update({ is_default: true }).eq("id", id);
+    if (setErr) return rollback();
+    fetchData();
   };
 
   const startEdit = (addr: Address) => {

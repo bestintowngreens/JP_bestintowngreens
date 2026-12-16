@@ -35,7 +35,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
   // late used to overwrite a newer one.
   const latestRefresh = useRef(0);
 
-  const refresh = async () => {
+  // silent: reload in the background without showing the loading state.
+  const refresh = async (opts: { silent?: boolean } = {}) => {
+    const silent = !!opts.silent;
     const mine = ++latestRefresh.current;
     const { data: session } = await supabase.auth.getSession();
     if (mine !== latestRefresh.current) return;
@@ -45,7 +47,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (!silent) setLoading(true);
     try {
       const res = await api.get<CartItem[]>("/cart");
       if (mine !== latestRefresh.current) return;
@@ -55,7 +57,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (mine !== latestRefresh.current) return;
       setLoadError(friendlyError(err, "Couldn't load your bag. Please try again."));
     } finally {
-      if (mine === latestRefresh.current) setLoading(false);
+      if (!silent && mine === latestRefresh.current) setLoading(false);
     }
   };
 
@@ -97,21 +99,30 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  // Quantity and removal show on screen at once. The server call runs behind it,
+  // and the bag reloads quietly to confirm. If the server call fails, the bag goes
+  // back to how it was and the error is shown.
   const updateQuantity = async (itemId: string, quantity: number) => {
+    const before = items;
+    setItems((cur) => cur.map((i) => (i.id === itemId ? { ...i, quantity } : i)));
     try {
       await api.patch(`/cart/${itemId}`, null, { params: { quantity } });
-      await refresh();
+      refresh({ silent: true });
     } catch (err: any) {
+      setItems(before);
       notifyUnlessAuthIssue(err);
       throw err;
     }
   };
 
   const removeItem = async (itemId: string) => {
+    const before = items;
+    setItems((cur) => cur.filter((i) => i.id !== itemId));
     try {
       await api.delete(`/cart/${itemId}`);
-      await refresh();
+      refresh({ silent: true });
     } catch (err: any) {
+      setItems(before);
       notifyUnlessAuthIssue(err);
       throw err;
     }
