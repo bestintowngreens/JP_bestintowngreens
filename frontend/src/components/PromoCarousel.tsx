@@ -38,7 +38,8 @@ const CSS = `
 // Inset from the screen edges, like a storefront banner, so it has room to breathe.
 const SHELL = "px-4 pt-4 md:px-8 md:pt-6";
 // The frame takes its shape from the banner image itself, so nothing is cut and no bars show.
-const FRAME = "relative overflow-hidden rounded-2xl bg-brand-green shadow-sm";
+// Fixed height so the banner size is set here: shorter on phones, a bit taller on larger screens.
+const FRAME = "relative h-[150px] overflow-hidden rounded-2xl bg-brand-green shadow-sm sm:h-[180px] lg:h-[200px]";
 
 export default function PromoCarousel() {
   const [items, setItems] = useState<Promo[]>([]);
@@ -48,8 +49,6 @@ export default function PromoCarousel() {
   const [userPaused, setUserPaused] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
   const [cycle, setCycle] = useState(0);
-  // Natural width / height of each banner image, learned when it loads.
-  const [ratios, setRatios] = useState<Record<string, number>>({});
   const touchX = useRef<number | null>(null);
   const touchY = useRef<number | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -130,7 +129,6 @@ export default function PromoCarousel() {
     );
   }
   if (count === 0) return null;
-  const frameRatio = (items[current] && ratios[items[current].id]) || 3;
 
   // Manual moves stop auto-play for this visit; the pause button can start it again.
   const go = (next: number) => {
@@ -186,7 +184,6 @@ export default function PromoCarousel() {
       <div
         ref={frameRef}
         className={`${FRAME} pz-frame`}
-        style={{ aspectRatio: String(frameRatio) } as CSSProperties}
         onPointerMove={onPointerMove}
       >
         {items.map((p, i) => {
@@ -198,12 +195,6 @@ export default function PromoCarousel() {
               loading={i === 0 ? "eager" : "lazy"}
               fetchPriority={i === 0 ? "high" : "auto"}
               decoding="async"
-              onLoad={(e) => {
-                const im = e.currentTarget;
-                if (!im.naturalWidth || !im.naturalHeight) return;
-                const r = im.naturalWidth / im.naturalHeight;
-                setRatios((prev) => (prev[p.id] === r ? prev : { ...prev, [p.id]: r }));
-              }}
               className="pz-img h-full w-full object-contain"
             />
           ) : (
