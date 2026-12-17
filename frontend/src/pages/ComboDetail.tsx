@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Truck } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
 import { ComboView, useCountUp } from "../components/ComboCard";
@@ -141,17 +142,27 @@ export default function ComboDetail() {
             </button>
           </div>
 
-          <div className="text-center">
-            <p className="font-body text-sm font-semibold text-green-700">{packDeliveryLabel()}</p>
-            <p className="font-body text-xs text-gray-500">{PACK_CUTOFF_NOTE}</p>
+          <div className="flex items-center gap-3 rounded-xl bg-green-50 p-4">
+            <Truck size={28} className="shrink-0 text-green-700" aria-hidden="true" />
+            <div>
+              <p className="font-body text-base font-semibold text-gray-900">{packDeliveryLabel()}</p>
+              <p className="font-body text-xs text-gray-600">{PACK_CUTOFF_NOTE}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 font-body text-xs text-gray-600">
+            <span>✓ Pay now</span>
+            <span>✓ Picked fresh</span>
+            <span>✓ Easy returns</span>
           </div>
 
           {free.length > 0 && (
             <div className="rounded-xl bg-green-50 p-4">
-              <p className="font-body text-sm font-semibold text-green-900">
+              <p className="font-body text-base font-semibold text-gray-900">
                 {free.length} free {free.length === 1 ? "herb" : "herbs"} with this pack
               </p>
-              <p className="mt-1 text-sm text-green-800">{free.map((i) => i.title.split(" (")[0]).join(", ")}.</p>
+              <p className="mt-1 font-body text-sm text-green-800">
+                {free.map((i) => i.title.split(" (")[0]).join(" · ")}
+              </p>
             </div>
           )}
 
