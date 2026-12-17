@@ -26,7 +26,7 @@ interface SearchResult {
 export default function StickyTopNav() {
   const { itemCount, items } = useCart();
   const { user, isAdmin, isSeller, isLoggedIn } = useAuth();
-  const { location } = useLocation();
+  const { location, loading: locationLoading } = useLocation();
   const navigate = useNavigate();
 
   const cartTotal = items.reduce((sum, i) => sum + i.products.sale_price * i.quantity, 0);
@@ -65,6 +65,14 @@ export default function StickyTopNav() {
   };
   const toggleMenu = () => (menuOpen ? closeMenu() : openMenu());
   const [locationModalOpen, setLocationModalOpen] = useState(false);
+  // First visit with no saved delivery location: open the picker once per visit.
+  // Once a location is chosen it is remembered, so the picker stops appearing.
+  const autoPrompted = useRef(false);
+  useEffect(() => {
+    if (locationLoading || location || autoPrompted.current) return;
+    autoPrompted.current = true;
+    setLocationModalOpen(true);
+  }, [locationLoading, location]);
   const [hidden, setHidden] = useState(false);
   const lastScrollY = useRef(0);
 
