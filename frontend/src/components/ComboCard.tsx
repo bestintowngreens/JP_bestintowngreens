@@ -95,14 +95,15 @@ export function ComboCard({ combo, to, addable = false }: { combo: ComboView; to
 
   const inner = (
     <>
-      <div className={`relative w-full overflow-hidden bg-gradient-to-br from-brand-green to-brand-ink ${combo.image_url ? "" : "aspect-square"}`}>
+      {/* Every card has the same 4:3 picture box. The whole photo is fitted inside it, never cropped. */}
+      <div className={`relative aspect-[4/3] w-full overflow-hidden ${combo.image_url ? "bg-green-50" : "bg-gradient-to-br from-brand-green to-brand-ink"}`}>
         {combo.image_url ? (
           <img
             src={combo.image_url}
             alt={combo.name}
             loading="lazy"
             decoding="async"
-            className="block h-auto w-full transition duration-300"
+            className="h-full w-full object-contain p-2 mix-blend-multiply transition duration-300"
           />
         ) : (
           <div className="flex h-full items-center justify-center p-4 text-center font-body text-lg font-extrabold text-white">
