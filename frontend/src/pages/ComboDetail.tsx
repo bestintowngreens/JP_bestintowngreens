@@ -84,7 +84,14 @@ export default function ComboDetail() {
             </span>
           )}
           {combo.image_url ? (
-            <img src={combo.image_url} alt={combo.name} decoding="async" className="max-h-[360px] w-full object-contain p-6 md:max-h-[520px]" />
+            // Fit logic: width fills the column, height follows the photo's own proportions,
+            // and never exceeds 70% of the screen. Nothing is cropped; the photo's white edge blends into the panel.
+            <img
+              src={combo.image_url}
+              alt={combo.name}
+              decoding="async"
+              className="block h-auto max-h-[70vh] w-full object-contain p-4 mix-blend-multiply"
+            />
           ) : (
             <div className="flex aspect-square w-full items-center justify-center p-8 text-center font-body text-2xl font-extrabold text-green-900">
               {combo.name}
@@ -184,7 +191,7 @@ export default function ComboDetail() {
         </div>
       </div>
 
-      <div className="mx-auto mt-6 max-w-[760px] space-y-5">
+      <div className="mt-6 space-y-5">
         <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-200 md:p-6">
           <h2 className="font-body text-lg font-semibold text-gray-900">About this pack</h2>
           <p className="mt-2 text-sm leading-relaxed text-gray-700">
