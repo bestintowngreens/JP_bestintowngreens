@@ -76,10 +76,11 @@ export function ComboCard({ combo, to, addable = false }: { combo: ComboView; to
   const { addPack } = useCart();
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
+  const [qty, setQty] = useState(1);
   const onAdd = async () => {
     setAdding(true);
     try {
-      await addPack(combo.id);
+      await addPack(combo.id, qty);
       setAdded(true);
       setTimeout(() => setAdded(false), 2000);
     } catch {
@@ -149,14 +150,37 @@ export function ComboCard({ combo, to, addable = false }: { combo: ComboView; to
       )}
       {addable && (
         <div className="px-3 pb-3">
-          <button
-            type="button"
-            onClick={onAdd}
-            disabled={adding}
-            className="w-full rounded-lg bg-brand-green py-2 font-body text-sm font-bold text-white transition hover:opacity-90 disabled:opacity-60"
-          >
-            {adding ? "Adding…" : added ? "Added to bag" : "Add pack"}
-          </button>
+          <div className="flex items-stretch gap-2">
+            <div className="flex items-center overflow-hidden rounded-lg border border-gray-300">
+              <button
+                type="button"
+                aria-label="Decrease quantity"
+                onClick={() => setQty((q) => Math.max(1, q - 1))}
+                disabled={qty <= 1 || adding}
+                className="px-2.5 text-base text-gray-800 transition hover:bg-gray-50 disabled:opacity-40"
+              >
+                −
+              </button>
+              <span className="min-w-[1.5rem] text-center font-body text-sm font-bold tabular-nums text-gray-900">{qty}</span>
+              <button
+                type="button"
+                aria-label="Increase quantity"
+                onClick={() => setQty((q) => Math.min(10, q + 1))}
+                disabled={qty >= 10 || adding}
+                className="px-2.5 text-base text-gray-800 transition hover:bg-gray-50 disabled:opacity-40"
+              >
+                +
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={onAdd}
+              disabled={adding}
+              className="flex-1 rounded-lg bg-brand-green py-2 font-body text-sm font-bold text-white transition hover:opacity-90 disabled:opacity-60"
+            >
+              {adding ? "Adding…" : added ? "Added to bag" : `Add pack · ₹${Math.round(price * qty)}`}
+            </button>
+          </div>
           <p className="mt-1 text-center text-[11px] font-semibold text-green-700">{packDeliveryLabel()}</p>
         </div>
       )}
