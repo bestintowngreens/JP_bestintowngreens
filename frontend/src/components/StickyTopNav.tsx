@@ -5,7 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { useLocation } from "../context/LocationContext";
 import { searchProducts } from "../lib/api";
 import LocationModal from "./LocationModal";
-import { Search, MapPin, Shield, Store, Heart, Zap, ChevronDown, CalendarDays } from "lucide-react";
+import { Search, MapPin, Shield, Store, Heart, ChevronDown, } from "lucide-react";
 
 const SECONDARY_LINKS = [
   { label: "Vegetables", href: "/category/vegetables" },
@@ -377,20 +377,6 @@ export default function StickyTopNav() {
 
       </header>
 
-
-      {/* Delivery promise: scrolls with the page (not sticky) so it never crowds the header. */}
-      <div className="border-b border-brand-line bg-white">
-        <div className="mx-auto flex max-w-[1800px] flex-wrap gap-2 px-4 py-2 md:px-6">
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-brand-page px-3 py-1 font-body text-xs font-semibold text-brand-ink">
-            <Zap size={12} className="text-brand-green" aria-hidden="true" />
-            Express request · within 4 hrs
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-brand-page px-3 py-1 font-body text-xs font-semibold text-brand-ink">
-            <CalendarDays size={12} className="text-brand-green" aria-hidden="true" />
-            Same-day &amp; scheduled slots
-          </span>
-        </div>
-      </div>
 
       <LocationModal isOpen={locationModalOpen} onClose={() => setLocationModalOpen(false)} />
     </>
