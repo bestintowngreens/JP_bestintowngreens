@@ -50,7 +50,6 @@ export default function Home() {
       />
 
       <PromoCarousel />
-      <ComboRail />
 
       <section aria-labelledby="shop-by-category-heading" className="px-4 md:px-6">
         <h2 id="shop-by-category-heading" className="mb-3 font-body text-base font-bold text-brand-ink sm:text-lg">
@@ -59,6 +58,8 @@ export default function Home() {
         {status === "loading" && <CategoryTileGridSkeleton />}
         {status === "ready" && categories.length > 0 && <CategoryTileGrid categories={categories} />}
       </section>
+
+      <ComboRail />
 
       {status === "error" && (
         <div role="alert" className="mx-4 my-8 rounded-xl border border-brand-line bg-white p-6 text-center md:mx-auto md:max-w-md">
