@@ -40,9 +40,9 @@ const CSS = `
 const SHELL = "px-4 pt-4 md:px-8 md:pt-6";
 // The frame takes its shape from the banner image itself, so nothing is cut and no bars show.
 // Fixed height so the banner size is set here: shorter on phones, a bit taller on larger screens.
-// The banner fills its box edge to edge. Phones and tablets use a 5:2 and 16:5 shape, desktop a fixed 360 px height.
-// The photo is cropped evenly at the sides or top and bottom, never stretched, so the centre stays sharp.
-const FRAME = "relative aspect-[5/2] overflow-hidden rounded-2xl bg-brand-green shadow-sm sm:aspect-[16/5] lg:aspect-auto lg:h-[360px]";
+// Phones keep a 5:2 shape. Tablets are 200 px tall and desktop 240 px, the height of the Blinkit banner.
+// The photo fills the box and is cropped evenly at the edges where its shape differs, never stretched.
+const FRAME = "relative aspect-[5/2] overflow-hidden rounded-2xl bg-brand-green shadow-sm sm:aspect-auto sm:h-[200px] md:h-[240px]";
 
 export default function PromoCarousel() {
   const [items, setItems] = useState<Promo[]>([]);
