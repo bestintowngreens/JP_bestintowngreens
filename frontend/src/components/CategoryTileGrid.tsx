@@ -71,10 +71,26 @@ export function CategoryTile({ category, onNavigate }: CategoryTileProps) {
 interface CategoryTileGridProps {
   categories: Category[];
   onNavigate?: () => void;
+  /** Swipe sideways in one row instead of wrapping into a grid. Used on the home page. */
+  horizontal?: boolean;
 }
 
+const SWIPE_ROW = "-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:px-0";
+const SWIPE_ITEM = "w-[30vw] max-w-[150px] shrink-0 snap-start sm:w-[140px] md:max-w-none";
+
 /** 3 columns on phones, 5 from the sm breakpoint up. */
-export default function CategoryTileGrid({ categories, onNavigate }: CategoryTileGridProps) {
+export default function CategoryTileGrid({ categories, onNavigate, horizontal = false }: CategoryTileGridProps) {
+  if (horizontal) {
+    return (
+      <div className={SWIPE_ROW}>
+        {categories.map((c) => (
+          <div key={c.id} className={SWIPE_ITEM}>
+            <CategoryTile category={c} onNavigate={onNavigate} />
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-5 sm:gap-x-5">
       {categories.map((c) => (
@@ -84,7 +100,19 @@ export default function CategoryTileGrid({ categories, onNavigate }: CategoryTil
   );
 }
 
-export function CategoryTileGridSkeleton({ count = 5 }: { count?: number }) {
+export function CategoryTileGridSkeleton({ count = 5, horizontal = false }: { count?: number; horizontal?: boolean }) {
+  if (horizontal) {
+    return (
+      <div className={SWIPE_ROW} aria-hidden="true">
+        {Array.from({ length: count }).map((_, i) => (
+          <div key={i} className={`${SWIPE_ITEM} flex flex-col items-center`}>
+            <div className="aspect-square w-full animate-pulse rounded-2xl bg-brand-page" />
+            <div className="mt-2 h-3 w-16 animate-pulse rounded bg-brand-page" />
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-5 sm:gap-x-5" aria-hidden="true">
       {Array.from({ length: count }).map((_, i) => (

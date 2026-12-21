@@ -55,8 +55,8 @@ export default function Home() {
         <h2 id="shop-by-category-heading" className="mb-3 font-body text-base font-bold text-brand-ink sm:text-lg">
           Shop by category
         </h2>
-        {status === "loading" && <CategoryTileGridSkeleton />}
-        {status === "ready" && categories.length > 0 && <CategoryTileGrid categories={categories} />}
+        {status === "loading" && <CategoryTileGridSkeleton horizontal />}
+        {status === "ready" && categories.length > 0 && <CategoryTileGrid categories={categories} horizontal />}
       </section>
 
       <ComboRail />
