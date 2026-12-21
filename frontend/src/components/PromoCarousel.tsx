@@ -9,6 +9,7 @@ interface Promo {
   subtitle: string | null;
   button_text: string;
   image_url: string | null;
+  mobile_image_url: string | null;
   product_slug: string | null;
   combo_id: string | null;
   link_to: string | null;
@@ -51,6 +52,15 @@ export default function PromoCarousel() {
   const [userPaused, setUserPaused] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
   const [cycle, setCycle] = useState(0);
+  // Phones (below 768 px) get the mobile image; wider screens get the desktop image.
+  const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px)");
+    const onChange = () => setWide(mq.matches);
+    onChange();
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
   const touchX = useRef<number | null>(null);
   const touchY = useRef<number | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -192,7 +202,7 @@ export default function PromoCarousel() {
           const active = i === current;
           const inner = p.image_url ? (
             <img
-              src={p.image_url}
+              src={wide || !p.mobile_image_url ? p.image_url ?? "" : p.mobile_image_url}
               alt={p.title}
               loading={i === 0 ? "eager" : "lazy"}
               fetchPriority={i === 0 ? "high" : "auto"}

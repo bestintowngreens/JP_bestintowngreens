@@ -18,7 +18,7 @@ admin_router = APIRouter(dependencies=[Depends(require_admin)])
 
 MAX_LIVE = 3
 COLUMNS = (
-    "id, title, subtitle, button_text, image_url, product_id, starts_at, ends_at, "
+    "id, title, subtitle, button_text, image_url, mobile_image_url, product_id, starts_at, ends_at, "
     "sort_order, is_active, created_at, combo_id, link_path, products(slug)"
 )
 
@@ -141,6 +141,7 @@ def _public(row: dict) -> dict:
         "subtitle": row.get("subtitle"),
         "button_text": row.get("button_text") or "Shop now",
         "image_url": row.get("image_url"),
+        "mobile_image_url": row.get("mobile_image_url"),
         "product_slug": slug,
         "combo_id": combo_id,
         "link_to": link_to,
@@ -269,12 +270,16 @@ def update_promotion(promo_id: str, payload: PromoPatch):
 
 
 @admin_router.post("/{promo_id}/image")
-async def upload_promotion_image(promo_id: str, file: UploadFile = File(...)):
+async def upload_promotion_image(promo_id: str, file: UploadFile = File(...), slot: str = "desktop"):
+    """slot=desktop stores the wide image; slot=mobile stores the phone image."""
+    if slot not in ("desktop", "mobile"):
+        raise HTTPException(400, "Image slot must be desktop or mobile.")
     sb = get_supabase()
     _fetch_one(sb, promo_id)
     url = await upload_product_image(file, owner_folder="promotions")
-    sb.table("promotions").update({"image_url": url}).eq("id", promo_id).execute()
-    return {"image_url": url}
+    column = "image_url" if slot == "desktop" else "mobile_image_url"
+    sb.table("promotions").update({column: url}).eq("id", promo_id).execute()
+    return {"image_url": url, "slot": slot}
 
 
 @admin_router.delete("/{promo_id}")

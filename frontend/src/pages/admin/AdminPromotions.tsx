@@ -11,6 +11,7 @@ interface Promo {
   subtitle: string | null;
   button_text: string;
   image_url: string | null;
+  mobile_image_url: string | null;
   product_slug: string | null;
   combo_id: string | null;
   link_to: string | null;
@@ -146,13 +147,13 @@ export default function AdminPromotions() {
     }
   };
 
-  const handleImage = async (id: string, file: File) => {
+  const handleImage = async (id: string, file: File, slot: "desktop" | "mobile" = "desktop") => {
     setBusyId(id);
     try {
       const body = new FormData();
       body.append("file", file);
-      await adminApi.post(`/admin/promotions/${id}/image`, body);
-      toast.success("Image uploaded");
+      await adminApi.post(`/admin/promotions/${id}/image?slot=${slot}`, body);
+      toast.success(slot === "mobile" ? "Mobile image uploaded" : "Desktop image uploaded");
       await load();
     } catch (err) {
       toast.error(friendlyError(err, "Couldn't upload that image"));
@@ -281,8 +282,9 @@ export default function AdminPromotions() {
         <div className="rounded-lg bg-brand-green/5 p-3 text-sm text-gray-700 md:col-span-2">
           <p className="font-semibold text-gray-900">Image</p>
           <p>
-            1600 × 600 px, JPG or PNG, under 1 MB. Keep the main subject in the centre, because phones crop the
-            sides. Upload it from the list below after adding the banner. The banner stays off until it has an image.
+            Two images per banner. Desktop: 1920 × 600 px. Mobile: 1200 × 480 px. JPG, PNG or WebP, under 1 MB each.
+            Keep the main subject in the centre, because the edges are cropped to fit. If no mobile image is set,
+            phones use the desktop image. The banner stays off until it has a desktop image.
           </p>
         </div>
         <div className="flex items-end">
@@ -324,20 +326,25 @@ export default function AdminPromotions() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <label className="cursor-pointer rounded-lg border border-gray-300 px-3 py-1.5 text-sm">
-                  {p.image_url ? "Replace image" : "Upload image"}
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="hidden"
-                    disabled={busy}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) handleImage(p.id, file);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
+                {(["desktop", "mobile"] as const).map((slot) => {
+                  const has = slot === "desktop" ? p.image_url : p.mobile_image_url;
+                  return (
+                    <label key={slot} className="cursor-pointer rounded-lg border border-gray-300 px-3 py-1.5 text-sm">
+                      {slot === "desktop" ? "Desktop" : "Mobile"} image · {has ? "replace" : "upload"}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        disabled={busy}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) handleImage(p.id, file, slot);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                  );
+                })}
                 <button
                   type="button"
                   disabled={busy || (!p.is_active && !p.image_url)}
