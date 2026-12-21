@@ -72,33 +72,37 @@ export function perkText(c: ComboView) {
   return null;
 }
 
-// Dark green card with a yellow add button. Used on the home page and the combos page.
+// Dark green card. The button starts as "Add". Each tap adds one pack; the stepper then changes the cart line by one.
 export function ComboCard({ combo, to, addable = false }: { combo: ComboView; to?: string; addable?: boolean }) {
   const price = useCountUp(combo.price);
-  const { addPack } = useCart();
-  const [adding, setAdding] = useState(false);
-  const [added, setAdded] = useState(false);
-  const [qty, setQty] = useState(1);
+  const { addPack, items, updateQuantity, removeItem } = useCart();
+  const [busy, setBusy] = useState(false);
 
-  const onAdd = async () => {
-    setAdding(true);
+  // The cart line for this combo, if the customer already has one.
+  const line = items.find((i) => i.combo_id === combo.id);
+  const inBag = line?.quantity ?? 0;
+
+  const addOne = async () => {
+    setBusy(true);
     try {
-      await addPack(combo.id, qty);
-      setAdded(true);
-      setTimeout(() => setAdded(false), 2000);
+      await addPack(combo.id, 1);
     } catch {
       // The cart hook already shows the reason.
     } finally {
-      setAdding(false);
+      setBusy(false);
     }
+  };
+
+  const setInBag = (next: number) => {
+    if (!line) return;
+    if (next <= 0) removeItem(line.id);
+    else updateQuantity(line.id, next);
   };
 
   const ribbon = ribbonText(combo);
   const totalGrams = combo.items.reduce((sum, i) => sum + (i.grams ?? 0), 0);
   const weight = totalGrams >= 1000 ? `${(totalGrams / 1000).toFixed(1).replace(/\.0$/, "")} kg` : `${totalGrams} g`;
   const hasSaving = combo.individual_total > combo.price;
-  const lineTotal = Math.round(combo.price * qty);
-  const buttonLabel = adding ? "Adding…" : added ? "Added" : `Add ₹${lineTotal}`;
 
   const inner = (
     <>
@@ -153,37 +157,42 @@ export function ComboCard({ combo, to, addable = false }: { combo: ComboView; to
 
       {addable && (
         <div className="px-1 pb-1">
-          <div className="flex items-stretch gap-2">
-            <div className="flex items-center overflow-hidden rounded-xl border border-white/20">
-              <button
-                type="button"
-                aria-label="Decrease quantity"
-                onClick={() => setQty((q) => Math.max(1, q - 1))}
-                disabled={qty <= 1 || adding}
-                className="px-2.5 text-base text-white transition hover:bg-white/10 disabled:opacity-40"
-              >
-                −
-              </button>
-              <span className="min-w-[1.25rem] text-center font-body text-sm font-bold tabular-nums text-white">{qty}</span>
-              <button
-                type="button"
-                aria-label="Increase quantity"
-                onClick={() => setQty((q) => Math.min(MAX_QTY, q + 1))}
-                disabled={qty >= MAX_QTY || adding}
-                className="px-2.5 text-base text-white transition hover:bg-white/10 disabled:opacity-40"
-              >
-                +
-              </button>
-            </div>
+          {inBag === 0 ? (
             <button
               type="button"
-              onClick={onAdd}
-              disabled={adding}
-              className="flex-1 whitespace-nowrap rounded-xl bg-yellow-300 py-2 font-body text-sm font-extrabold text-green-950 transition hover:bg-yellow-200 disabled:opacity-60"
+              onClick={addOne}
+              disabled={busy}
+              className="w-full rounded-xl bg-yellow-300 py-2 font-body text-sm font-extrabold text-green-950 transition hover:bg-yellow-200 disabled:opacity-60"
             >
-              {buttonLabel}
+              {busy ? "Adding…" : `Add ${rupee(combo.price)}`}
             </button>
-          </div>
+          ) : (
+            <div className="flex items-stretch gap-2">
+              <div className="flex flex-1 items-center justify-between overflow-hidden rounded-xl border border-white/20">
+                <button
+                  type="button"
+                  aria-label="Decrease quantity"
+                  onClick={() => setInBag(inBag - 1)}
+                  className="px-3 py-2 text-base text-white transition hover:bg-white/10"
+                >
+                  −
+                </button>
+                <span className="font-body text-sm font-bold tabular-nums text-white">{inBag}</span>
+                <button
+                  type="button"
+                  aria-label="Increase quantity"
+                  onClick={() => setInBag(Math.min(MAX_QTY, inBag + 1))}
+                  disabled={inBag >= MAX_QTY}
+                  className="px-3 py-2 text-base text-white transition hover:bg-white/10 disabled:opacity-40"
+                >
+                  +
+                </button>
+              </div>
+              <div className="flex flex-1 items-center justify-center rounded-xl bg-yellow-300 font-body text-sm font-extrabold text-green-950">
+                {rupee(combo.price * inBag)}
+              </div>
+            </div>
+          )}
           <p className="mt-1.5 truncate text-center text-[10px] font-semibold text-white/70">{packDeliveryLabel()}</p>
         </div>
       )}

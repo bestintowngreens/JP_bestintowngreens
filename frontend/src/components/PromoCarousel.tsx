@@ -39,7 +39,9 @@ const CSS = `
 const SHELL = "px-4 pt-4 md:px-8 md:pt-6";
 // The frame takes its shape from the banner image itself, so nothing is cut and no bars show.
 // Fixed height so the banner size is set here: shorter on phones, a bit taller on larger screens.
-const FRAME = "relative h-[150px] overflow-hidden rounded-2xl bg-brand-green shadow-sm sm:h-[180px] lg:h-[200px]";
+// The banner fills its box edge to edge. Phones and tablets use a 5:2 and 16:5 shape, desktop a fixed 360 px height.
+// The photo is cropped evenly at the sides or top and bottom, never stretched, so the centre stays sharp.
+const FRAME = "relative aspect-[5/2] overflow-hidden rounded-2xl bg-brand-green shadow-sm sm:aspect-[16/5] lg:aspect-auto lg:h-[360px]";
 
 export default function PromoCarousel() {
   const [items, setItems] = useState<Promo[]>([]);
@@ -195,7 +197,7 @@ export default function PromoCarousel() {
               loading={i === 0 ? "eager" : "lazy"}
               fetchPriority={i === 0 ? "high" : "auto"}
               decoding="async"
-              className="pz-img h-full w-full object-contain"
+              className="pz-img h-full w-full object-cover object-center"
             />
           ) : (
             <div
