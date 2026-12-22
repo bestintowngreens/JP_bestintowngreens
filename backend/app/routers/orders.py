@@ -1038,6 +1038,24 @@ async def razorpay_webhook(request: Request):
             # Nothing to reconcile against — acknowledge so Razorpay doesn't retry forever.
             return {"status": "ignored", "reason": "order not found"}
 
+        # Defence in depth: the captured amount and currency must match what we
+        # asked Razorpay to charge (order total in paise, INR). A mismatch is never
+        # marked paid. It is reported for a human to look at, and a 200 is returned
+        # so Razorpay does not keep retrying the same bad event.
+        captured = payload["payload"]["payment"]["entity"]
+        expected_amount = _to_paise(order.data["total"])
+        if captured.get("amount") != expected_amount or captured.get("currency") != "INR":
+            error_tracking.capture(
+                RuntimeError("Razorpay payment amount or currency does not match the order"),
+                order_id=order.data["id"],
+                stage="webhook_amount_mismatch",
+                captured_amount=captured.get("amount"),
+                expected_amount=expected_amount,
+                captured_currency=captured.get("currency"),
+                payment_id=rp_payment_id,
+            )
+            return {"status": "amount_mismatch"}
+
         if order.data["payment_status"] == "paid":
             return {"status": "already_processed"}
 
