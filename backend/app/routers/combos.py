@@ -12,7 +12,8 @@ import re
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, Request
+from app.core.rate_limit import limiter
 from pydantic import BaseModel, Field
 
 from app.core.product_images import upload_product_image
@@ -31,7 +32,7 @@ WEIGHT_STEP = 50
 MAX_WEIGHT_GRAMS = 1000  # any weight product can go into a combo up to this amount
 MAX_GRAMS = 50000
 DISCOUNTS = (0, 2, 3, 5)
-COMBO_COLUMNS = "id, name, price, is_active, sort_order, discount_pct, free_herbs, image_url, created_at"
+COMBO_COLUMNS = "id, name, price, is_active, sort_order, discount_pct, free_herbs, image_url, category_id, created_at"
 ITEM_SELECT = (
     "id, product_id, units, grams, is_free, "
     "products(id, title, sale_price, market_price, unit_label, pack_size, stock_remaining, deleted_at)"
@@ -52,6 +53,7 @@ class ComboIn(BaseModel):
     sort_order: int = Field(default=0, ge=0, le=999)
     discount_pct: int = 0
     free_herbs: bool = False
+    category_id: Optional[UUID] = None
     items: List[ItemIn] = Field(default_factory=list)
 
 
@@ -62,6 +64,8 @@ class ComboPatch(BaseModel):
     sort_order: Optional[int] = Field(default=None, ge=0, le=999)
     discount_pct: Optional[int] = None
     free_herbs: Optional[bool] = None
+    category_id: Optional[UUID] = None
+    clear_category: bool = False
     items: Optional[List[ItemIn]] = None
 
 
@@ -121,8 +125,8 @@ def _normalize_items(sb, items: List[ItemIn]) -> list:
             else:
                 if item.units is not None:
                     raise HTTPException(400, f"{product['pack_size']} products are set in grams, not units.")
-                if item.grams is None or item.grams % WEIGHT_STEP or item.grams < WEIGHT_STEP:
-                    raise HTTPException(400, "Weight amounts must be whole steps of 50 g.")
+                if item.grams is None or item.grams < 1:
+                    raise HTTPException(400, "Weight amounts must be at least 1 g.")
                 if item.grams > MAX_WEIGHT_GRAMS:
                     raise HTTPException(400, f"A weight amount can be up to {MAX_WEIGHT_GRAMS} g.")
                 grams, units = item.grams, None
@@ -239,6 +243,7 @@ def _admin_view(combo: dict) -> dict:
         "sort_order": combo["sort_order"],
         "discount_pct": discount,
         "free_herbs": bool(combo.get("free_herbs")),
+        "category_id": combo.get("category_id"),
         "contents_value": round(contents, 2),
         "priced_value": round(priced, 2),
         "suggested_price": round(priced * (1 - discount / 100)),
@@ -246,16 +251,45 @@ def _admin_view(combo: dict) -> dict:
     }
 
 
+def _category_id_for(sb, slug: str) -> Optional[str]:
+    rows = sb.table("categories").select("id").eq("slug", slug).limit(1).execute().data or []
+    return str(rows[0]["id"]) if rows else None
+
+
 @router.get("")
-def list_live_combos():
-    """Customer view: active combos whose products are all still on sale."""
+@limiter.limit("60/minute")
+def list_live_combos(request: Request, category_slug: Optional[str] = None):
+    """Customer view: active combos whose products are all still on sale.
+    Pass category_slug to get only the combos filed under that category."""
     sb = get_supabase()
-    combos = [_public_view(c) for c in _load(sb, active_only=True)]
+    rows = _load(sb, active_only=True)
+    if category_slug:
+        cat_id = _category_id_for(sb, category_slug)
+        rows = [r for r in rows if cat_id and str(r.get("category_id") or "") == cat_id]
+    combos = [_public_view(c) for c in rows]
     return {"items": [c for c in combos if c["available"]]}
 
 
+@router.get("/search")
+@limiter.limit("30/minute")
+def search_live_combos(request: Request, q: str = Query(..., min_length=1, max_length=200), limit: int = Query(12, ge=1, le=50)):
+    """Live combos whose name, or whose category name, contains the search text."""
+    sb = get_supabase()
+    needle = q.strip().lower()
+    category_names = {str(c["id"]): c["name"] for c in (sb.table("categories").select("id, name").execute().data or [])}
+    out = []
+    for c in _load(sb, active_only=True):
+        category_name = category_names.get(str(c.get("category_id") or ""), "")
+        if needle in c["name"].lower() or needle in category_name.lower():
+            view = _public_view(c)
+            if view["available"]:
+                out.append(view)
+    return {"items": out[:limit], "query": q}
+
+
 @router.get("/{combo_id}")
-def get_live_combo(combo_id: str):
+@limiter.limit("120/minute")
+def get_live_combo(request: Request, combo_id: str):
     """Customer view of one combo. Returns 404 when it is off or unavailable."""
     sb = get_supabase()
     rows = _load(sb, combo_id)
@@ -307,6 +341,7 @@ def admin_create_combo(body: ComboIn):
             "sort_order": body.sort_order,
             "discount_pct": body.discount_pct,
             "free_herbs": body.free_herbs,
+            "category_id": str(body.category_id) if body.category_id else None,
         })
         .execute()
         .data
@@ -355,6 +390,10 @@ def admin_update_combo(combo_id: str, body: ComboPatch):
         updates["discount_pct"] = discount
     if body.free_herbs is not None:
         updates["free_herbs"] = herbs
+    if body.category_id is not None:
+        updates["category_id"] = str(body.category_id)
+    if body.clear_category:
+        updates["category_id"] = None
     if updates:
         updates["updated_at"] = "now()"
         sb.table("combos").update(updates).eq("id", combo_id).execute()

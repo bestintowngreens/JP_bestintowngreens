@@ -15,6 +15,9 @@ from app.routers import delivery_areas
 from app.routers import support
 from app.routers import promotions
 from app.routers import combos
+from app.routers import polls as poll_routes
+from app.routers import admin_customer_tools as customer_tools_routes
+from app.routers import custom_pricing as custom_pricing_routes
 from app.routers import push as push_routes
 from app.routers.seller import router as seller_router
 from app.routers.admin_sellers import router as admin_sellers_router
@@ -70,7 +73,10 @@ app.include_router(promotions.router, prefix="/api/promotions", tags=["promotion
 app.include_router(promotions.admin_router, prefix="/api/admin/promotions", tags=["admin-promotions"])
 app.include_router(combos.router, prefix="/api/combos", tags=["combos"])
 app.include_router(combos.admin_router, prefix="/api/admin/combos", tags=["admin-combos"])
+app.include_router(customer_tools_routes.router, prefix="/api/admin/customer-tools", tags=["admin-customer-tools"])
+app.include_router(custom_pricing_routes.router, prefix="/api/admin/custom-pricing", tags=["admin-custom-pricing"])
 app.include_router(push_routes.router, prefix="/api/push", tags=["push"])
+app.include_router(poll_routes.router, prefix="/api/polls", tags=["polls"])
 app.include_router(push_routes.admin_router, prefix="/api/admin/push", tags=["admin-push"])
 
 
