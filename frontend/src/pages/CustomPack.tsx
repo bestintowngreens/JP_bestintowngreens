@@ -35,6 +35,7 @@ interface Quote {
   qualifies: boolean;
   shortfall: string;
   suggestion: { message: string } | null;
+  suggestions: { product_id: string; title: string; image_url: string | null; tier_price: number }[];
 }
 
 const TIERS = [30, 40] as const;
@@ -266,6 +267,34 @@ export default function CustomPack() {
               })}
             </ul>
           </div>
+
+          {quote && !quote.qualifies && quote.suggestions.length > 0 && (
+            <div className="rounded-3xl bg-yellow-50 p-4 ring-1 ring-yellow-200">
+              <p className="font-body text-sm font-extrabold text-gray-900">Add more to reach ₹{MIN}</p>
+              <p className="mt-0.5 text-xs text-gray-700">{quote.suggestion?.message}</p>
+              <ul className="mt-3 space-y-2">
+                {quote.suggestions.map((s) => (
+                  <li key={s.product_id} className="flex items-center gap-3 rounded-2xl bg-white p-2">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#f6f1de]">
+                      {s.image_url ? <img src={s.image_url} alt="" className="h-full w-full object-contain p-1 mix-blend-multiply" /> : null}
+                    </div>
+                    <span className="flex-1 truncate font-body text-sm font-bold text-gray-900">{s.title}</span>
+                    <button
+                      type="button"
+                      disabled={!!sel[s.product_id]}
+                      onClick={() => {
+                        const c = byId.get(s.product_id);
+                        if (c) addItem(c);
+                      }}
+                      className="shrink-0 rounded-xl bg-green-700 px-3 py-2 text-xs font-extrabold text-white disabled:bg-gray-200 disabled:text-gray-500"
+                    >
+                      {sel[s.product_id] ? "Added" : `Add ₹${s.tier_price}`}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {note && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">{note}</p>}
         </aside>

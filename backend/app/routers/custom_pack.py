@@ -74,6 +74,21 @@ def catalog(request: Request):
     return {"items": items, "minimum": str(MINIMUM_BASKET), "tiers": list(ALLOWED_TIERS)}
 
 
+def _nudge_items(sb, exclude: set, tier: int, limit: int = 3) -> list:
+    """Weighed items the customer can add to close the gap. Each one costs exactly the tier price."""
+    rows = sb.table("products").select(PRODUCT_FIELDS).is_("deleted_at", "null").order("title").limit(200).execute().data or []
+    out = []
+    for r in rows:
+        if str(r["id"]) in exclude or not is_publicly_visible(r) or float(r.get("stock_remaining") or 0) <= 0:
+            continue
+        if not _pack_grams(r.get("pack_size")):
+            continue
+        out.append({"product_id": str(r["id"]), "title": r["title"], "image_url": _primary_image(r), "tier_price": tier})
+        if len(out) >= limit:
+            break
+    return out
+
+
 @router.post("/quote")
 @limiter.limit("60/minute")
 def quote(request: Request, body: QuoteIn):
@@ -133,6 +148,7 @@ def quote(request: Request, body: QuoteIn):
             "items_needed": items_needed,
             "message": f"Add {items_needed} more at ₹{body.tier_price} to reach ₹300.",
         }
+    suggestions = [] if qualifies else _nudge_items(get_supabase(), set(ids), body.tier_price)
     return {
         "lines": lines,
         "total": str(total),
@@ -140,4 +156,5 @@ def quote(request: Request, body: QuoteIn):
         "qualifies": qualifies,
         "shortfall": str(shortfall),
         "suggestion": suggestion,
+        "suggestions": suggestions,
     }
