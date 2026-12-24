@@ -21,6 +21,10 @@ export default {
           "0%": { opacity: "1", transform: "translate(-50%, -50%)" },
           "100%": { opacity: "0", transform: "translate(-50%, -110px)" },
         },
+        floatSlow: {
+          "0%, 100%": { transform: "translateY(0px)" },
+          "50%": { transform: "translateY(-6px)" },
+        },
         popIn: {
           "0%": { transform: "scale(0)" },
           "100%": { transform: "scale(1)" },
