@@ -50,18 +50,18 @@ def _resolve_purchasable(sb, product_id: str) -> int:
     return product.data["stock_remaining"] or 0
 
 
-def _resolve_pack(sb, combo_id: str) -> None:
+def _resolve_pack(sb, combo_id: str, user_id: str | None = None) -> None:
     """A pack must exist, be live, have a price and have every product in it still
     available. Packs are pre-order, so there is no stock check here."""
     from uuid import UUID
-    from app.routers.combos import _load, _public_view
+    from app.routers.combos import _load, _public_view, owner_allows
 
     try:
         UUID(combo_id)
     except ValueError:
         raise HTTPException(404, "This pack is not available right now")
-    loaded = _load(sb, combo_id=combo_id, active_only=True)
-    if not loaded:
+    loaded = _load(sb, combo_id=combo_id, active_only=True, include_custom=True)
+    if not loaded or (user_id and not owner_allows(loaded[0], user_id)):
         raise HTTPException(404, "This pack is not available right now")
     view = _public_view(loaded[0])
     if not view["available"] or view["price"] <= 0:
@@ -117,7 +117,7 @@ def add_to_cart(item: CartItemIn, user_id: str = Depends(get_current_user_id)):
     sb = get_supabase()
 
     if item.combo_id:
-        _resolve_pack(sb, item.combo_id)
+        _resolve_pack(sb, item.combo_id, user_id)
         existing = (
             sb.table("cart_items").select("id, quantity").eq("user_id", user_id).eq("combo_id", item.combo_id).execute()
         )

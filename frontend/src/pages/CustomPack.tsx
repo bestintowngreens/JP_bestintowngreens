@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
+import { useCart } from "../hooks/useCart";
 
 interface CatalogItem {
   id: string;
@@ -57,6 +58,9 @@ export default function CustomPack() {
   const [quote, setQuote] = useState<Quote | null>(null);
   const [note, setNote] = useState("");
   const [review, setReview] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const navigate = useNavigate();
+  const { addPack } = useCart();
 
   useEffect(() => {
     api
@@ -350,8 +354,36 @@ export default function CustomPack() {
               <span>{money(quote.total)}</span>
             </div>
             <p className="mt-1 text-xs text-gray-500">Delivery and packing are added at checkout.</p>
-            <button type="button" disabled className="mt-5 w-full rounded-2xl bg-gray-200 py-3 font-body text-sm font-bold text-gray-500">
-              Add to bag (opens in the next release)
+            <button
+              type="button"
+              disabled={adding}
+              onClick={async () => {
+                setAdding(true);
+                try {
+                  const selections = picked.map((id) => {
+                    const item = byId.get(id);
+                    const s = sel[id];
+                    if (item?.kind === "weight") {
+                      return s.mode === "tier"
+                        ? { product_id: id, mode: "tier" }
+                        : { product_id: id, mode: "grams", grams: Number(s.grams) || 0 };
+                    }
+                    return { product_id: id, mode: "units", units: s.units };
+                  });
+                  const res = await api.post<{ combo_id: string }>("/custom-pack/create", { tier_price: tier, selections });
+                  await addPack(res.data.combo_id, 1);
+                  navigate("/cart");
+                } catch (err: any) {
+                  const detail = err?.response?.data?.detail;
+                  setNote(typeof detail === "string" ? detail : "We couldn't add your pack. Please try again.");
+                  setReview(false);
+                } finally {
+                  setAdding(false);
+                }
+              }}
+              className="mt-5 w-full rounded-2xl bg-green-700 py-3 font-body text-sm font-extrabold text-white disabled:bg-gray-300"
+            >
+              {adding ? "Adding to bag…" : "Add to bag"}
             </button>
             <button type="button" onClick={() => setReview(false)} className="mt-2 w-full py-2 text-sm font-semibold text-gray-600">
               Keep building

@@ -1,15 +1,18 @@
-"""Customer custom pack builder: catalogue and server-side quote.
+"""Customer custom pack builder: catalogue, server-side quote, and saving a pack to the bag.
 
-The server prices every line from the product's own listed price, so the browser can't set a price.
+A saved pack is stored as a combo owned by the customer, so it reuses the bag, checkout and
+order records that combos already have. The server prices every line from the product's own
+listed price, so the browser can't change a price.
 Weight items: tier price (₹30 or ₹40) or customer grams. Bunches and pieces: whole units at the listed price.
 A pack needs ₹300.00 or more.
 """
 from decimal import ROUND_CEILING, Decimal
 from typing import List, Literal, Optional
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from app.core.auth import get_current_user_id
 from app.core.custom_pricing import (
     MINIMUM_BASKET,
     basket_total,
@@ -51,55 +54,15 @@ def _primary_image(row: dict) -> Optional[str]:
     return primary or (images[0]["url"] if images else None)
 
 
-@router.get("/catalog")
-@limiter.limit("60/minute")
-def catalog(request: Request):
-    """Items a customer can put in a pack: live products with stock on hand."""
-    rows = get_supabase().table("products").select(PRODUCT_FIELDS).is_("deleted_at", "null").order("title").execute().data or []
-    items = []
-    for r in rows:
-        if not is_publicly_visible(r) or float(r.get("stock_remaining") or 0) <= 0:
-            continue
-        pack_grams = _pack_grams(r.get("pack_size"))
-        items.append({
-            "id": str(r["id"]),
-            "title": r["title"],
-            "image_url": _primary_image(r),
-            "sale_price": str(r["sale_price"]),
-            "pack_label": r.get("pack_size") or r.get("unit_label") or "pack",
-            "kind": "weight" if pack_grams else "unit",
-            "pack_grams": int(pack_grams) if pack_grams else None,
-            "stock": float(r.get("stock_remaining") or 0),
-        })
-    return {"items": items, "minimum": str(MINIMUM_BASKET), "tiers": list(ALLOWED_TIERS)}
-
-
-def _nudge_items(sb, exclude: set, tier: int, limit: int = 3) -> list:
-    """Weighed items the customer can add to close the gap. Each one costs exactly the tier price."""
-    rows = sb.table("products").select(PRODUCT_FIELDS).is_("deleted_at", "null").order("title").limit(200).execute().data or []
-    out = []
-    for r in rows:
-        if str(r["id"]) in exclude or not is_publicly_visible(r) or float(r.get("stock_remaining") or 0) <= 0:
-            continue
-        if not _pack_grams(r.get("pack_size")):
-            continue
-        out.append({"product_id": str(r["id"]), "title": r["title"], "image_url": _primary_image(r), "tier_price": tier})
-        if len(out) >= limit:
-            break
-    return out
-
-
-@router.post("/quote")
-@limiter.limit("60/minute")
-def quote(request: Request, body: QuoteIn):
-    """Prices a pack on the server and says whether it reaches the minimum."""
+def _price(sb, body: QuoteIn) -> dict:
+    """Prices a pack. Raises HTTPException for anything the customer must fix."""
     if body.tier_price not in ALLOWED_TIERS:
         raise HTTPException(400, "Choose ₹30 or ₹40 per item.")
     ids = [s.product_id for s in body.selections]
     if len(set(ids)) != len(ids):
         raise HTTPException(400, "Each item can be added once. Change its amount instead.")
 
-    rows = get_supabase().table("products").select(PRODUCT_FIELDS).in_("id", ids).execute().data or []
+    rows = sb.table("products").select(PRODUCT_FIELDS).in_("id", ids).execute().data or []
     products = {str(r["id"]): r for r in rows}
 
     lines, prices = [], []
@@ -148,7 +111,6 @@ def quote(request: Request, body: QuoteIn):
             "items_needed": items_needed,
             "message": f"Add {items_needed} more at ₹{body.tier_price} to reach ₹300.",
         }
-    suggestions = [] if qualifies else _nudge_items(get_supabase(), set(ids), body.tier_price)
     return {
         "lines": lines,
         "total": str(total),
@@ -156,5 +118,100 @@ def quote(request: Request, body: QuoteIn):
         "qualifies": qualifies,
         "shortfall": str(shortfall),
         "suggestion": suggestion,
-        "suggestions": suggestions,
+        "suggestions": [],
     }
+
+
+def _nudge_items(sb, exclude: set, tier: int, limit: int = 3) -> list:
+    """Weighed items the customer can add to close the gap. Each one costs exactly the tier price."""
+    rows = sb.table("products").select(PRODUCT_FIELDS).is_("deleted_at", "null").order("title").limit(200).execute().data or []
+    out = []
+    for r in rows:
+        if str(r["id"]) in exclude or not is_publicly_visible(r) or float(r.get("stock_remaining") or 0) <= 0:
+            continue
+        if not _pack_grams(r.get("pack_size")):
+            continue
+        out.append({"product_id": str(r["id"]), "title": r["title"], "image_url": _primary_image(r), "tier_price": tier})
+        if len(out) >= limit:
+            break
+    return out
+
+
+@router.get("/catalog")
+@limiter.limit("60/minute")
+def catalog(request: Request):
+    """Items a customer can put in a pack: live products with stock on hand."""
+    rows = get_supabase().table("products").select(PRODUCT_FIELDS).is_("deleted_at", "null").order("title").execute().data or []
+    items = []
+    for r in rows:
+        if not is_publicly_visible(r) or float(r.get("stock_remaining") or 0) <= 0:
+            continue
+        pack_grams = _pack_grams(r.get("pack_size"))
+        items.append({
+            "id": str(r["id"]),
+            "title": r["title"],
+            "image_url": _primary_image(r),
+            "sale_price": str(r["sale_price"]),
+            "pack_label": r.get("pack_size") or r.get("unit_label") or "pack",
+            "kind": "weight" if pack_grams else "unit",
+            "pack_grams": int(pack_grams) if pack_grams else None,
+            "stock": float(r.get("stock_remaining") or 0),
+        })
+    return {"items": items, "minimum": str(MINIMUM_BASKET), "tiers": list(ALLOWED_TIERS)}
+
+
+@router.post("/quote")
+@limiter.limit("60/minute")
+def quote(request: Request, body: QuoteIn):
+    """Prices a pack and, when it's short, suggests weighed items that close the gap."""
+    sb = get_supabase()
+    result = _price(sb, body)
+    if not result["qualifies"]:
+        result["suggestions"] = _nudge_items(sb, {s.product_id for s in body.selections}, body.tier_price)
+    return result
+
+
+@router.post("/create", status_code=201)
+@limiter.limit("20/minute")
+def create_pack(request: Request, body: QuoteIn, user_id: str = Depends(get_current_user_id)):
+    """Saves a qualifying pack to the customer's bag. It is stored as a private combo owned by them."""
+    sb = get_supabase()
+    result = _price(sb, body)
+    if not result["qualifies"]:
+        raise HTTPException(400, "Your pack needs ₹300 or more to place an order.")
+
+    total = float(result["total"])
+    created = (
+        sb.table("combos")
+        .insert({
+            "name": f"My pack · {len(result['lines'])} items",
+            "price": total,
+            "is_active": True,
+            "is_custom": True,
+            "owner_user_id": user_id,
+            "sort_order": 0,
+            "discount_pct": 0,
+            "free_herbs": False,
+        })
+        .execute()
+        .data
+    )
+    if not created:
+        raise HTTPException(500, "Couldn't save your pack. Please try again.")
+    combo_id = str(created[0]["id"])
+    try:
+        rows = [
+            {
+                "combo_id": combo_id,
+                "product_id": line["product_id"],
+                "units": line["units"],
+                "grams": line["grams"],
+                "is_free": False,
+            }
+            for line in result["lines"]
+        ]
+        sb.table("combo_items").insert(rows).execute()
+    except Exception:
+        sb.table("combos").delete().eq("id", combo_id).execute()
+        raise HTTPException(500, "Couldn't save your pack. Please try again.")
+    return {"combo_id": combo_id, "total": result["total"]}

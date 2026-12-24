@@ -400,7 +400,7 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
             }
         )
 
-    from app.routers.combos import _load, _public_view
+    from app.routers.combos import _load, _public_view, owner_allows
     merged_packs: dict[str, int] = {}
     for pack in payload.packs:
         try:
@@ -416,8 +416,8 @@ def create_order(request: Request, payload: CreateOrderIn, user_id: str = Depend
     for pack_id, pack_qty in merged_packs.items():
         if pack_qty > settings.MAX_QTY_PER_LINE:
             raise HTTPException(400, f"You can order at most {settings.MAX_QTY_PER_LINE} of one pack at a time.")
-        loaded = _load(sb, combo_id=pack_id, active_only=True)
-        if not loaded:
+        loaded = _load(sb, combo_id=pack_id, active_only=True, include_custom=True)
+        if not loaded or not owner_allows(loaded[0], user_id):
             raise HTTPException(400, "A pack in your bag is no longer available. Please update your bag.")
         view = _public_view(loaded[0])
         if not view["available"] or view["price"] <= 0:

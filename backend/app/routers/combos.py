@@ -147,13 +147,21 @@ def _write_items(sb, combo_id: str, rows: list) -> None:
     sb.table("combo_items").insert([{"combo_id": combo_id, **row} for row in rows]).execute()
 
 
-def _load(sb, combo_id: Optional[str] = None, active_only: bool = False) -> list:
+def _load(sb, combo_id: Optional[str] = None, active_only: bool = False, include_custom: bool = False) -> list:
     query = sb.table("combos").select(f"{COMBO_COLUMNS}, combo_items({ITEM_SELECT})")
     if combo_id:
         query = query.eq("id", combo_id)
     if active_only:
         query = query.eq("is_active", True)
+    if not include_custom:
+        query = query.eq("is_custom", False)
     return query.order("sort_order").order("name").execute().data or []
+
+
+def owner_allows(combo: dict, user_id: str) -> bool:
+    """Custom packs belong to the customer who made them. Everything else is public."""
+    return not combo.get("is_custom") or str(combo.get("owner_user_id") or "") == str(user_id)
+
 
 
 def _line_value(item: dict, product: dict) -> float:
