@@ -1,6 +1,7 @@
 import math
 import re
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
+from app.core.rate_limit import limiter
 from typing import Optional
 import logging
 from app.core.supabase_client import get_supabase
@@ -49,7 +50,8 @@ def _apply_shared_filters(
 
 
 @router.get("/suggest")
-def suggest_products(q: str = Query(..., min_length=1, max_length=100), limit: int = Query(6, ge=1, le=20)):
+@limiter.limit("60/minute")
+def suggest_products(request: Request, q: str = Query(..., min_length=1, max_length=100), limit: int = Query(6, ge=1, le=20)):
     """Lightweight autocomplete for the search box's live dropdown —
     distinct from /search, which does a full ranked query against the
     whole catalog. This is meant to feel instant as someone types, so it
@@ -83,7 +85,8 @@ def suggest_products(q: str = Query(..., min_length=1, max_length=100), limit: i
 
 
 @router.get("/search")
-def search_products(
+@limiter.limit("30/minute")
+def search_products(request: Request, 
     q: str = Query(..., min_length=1, max_length=200),
     category_slug: Optional[str] = None,
     brand: Optional[str] = None,
@@ -176,7 +179,8 @@ def _apply_list_sort(q, sort: str):
 
 
 @router.get("")
-def list_products(
+@limiter.limit("60/minute")
+def list_products(request: Request, 
     category: Optional[str] = None,
     sort: str = "relevance",
     in_stock: bool = False,
@@ -264,7 +268,8 @@ def list_brands(category_slug: Optional[str] = None):
 
 
 @router.get("/{slug}")
-def get_product(slug: str):
+@limiter.limit("120/minute")
+def get_product(request: Request, slug: str):
     sb = get_supabase()
     # Same public-visibility rule as the list/search endpoints (active AND
     # approved): a hidden product must not be reachable just because

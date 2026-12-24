@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from app.core.rate_limit import limiter
 from pydantic import BaseModel, Field
 
 from app.core.auth import get_current_user_id
@@ -55,7 +56,8 @@ def _clean_url(url: Optional[str]) -> str:
 
 
 @router.post("/subscribe")
-def subscribe(body: SubscribeIn, user_id: str = Depends(get_current_user_id)):
+@limiter.limit("10/minute")
+def subscribe(request: Request, body: SubscribeIn, user_id: str = Depends(get_current_user_id)):
     p256dh = body.keys.get("p256dh")
     auth = body.keys.get("auth")
     if not body.endpoint.startswith("https://") or not p256dh or not auth:
@@ -68,7 +70,8 @@ def subscribe(body: SubscribeIn, user_id: str = Depends(get_current_user_id)):
 
 
 @router.post("/unsubscribe")
-def unsubscribe(body: UnsubscribeIn, user_id: str = Depends(get_current_user_id)):
+@limiter.limit("10/minute")
+def unsubscribe(request: Request, body: UnsubscribeIn, user_id: str = Depends(get_current_user_id)):
     get_supabase().table("push_subscriptions").delete().eq("endpoint", body.endpoint).eq("user_id", user_id).execute()
     return {"ok": True}
 

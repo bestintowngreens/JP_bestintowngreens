@@ -1,4 +1,5 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
+from app.core.rate_limit import limiter
 
 from app.core.storefront import count_sellable_by_category, fetch_active_categories, public_category
 from app.core.supabase_client import get_supabase
@@ -7,7 +8,8 @@ router = APIRouter()
 
 
 @router.get("")
-def list_categories():
+@limiter.limit("120/minute")
+def list_categories(request: Request, ):
     """Active categories in display order (sort_order).
 
     Each item: ``id, name, slug, image_url, tagline, accent_color, sort_order,
@@ -20,7 +22,8 @@ def list_categories():
 
 
 @router.get("/{slug}")
-def get_category(slug: str):
+@limiter.limit("120/minute")
+def get_category(request: Request, slug: str):
     """One active category by slug, in the same shape as the list. 404 for
     unknown or hidden categories."""
     sb = get_supabase()
