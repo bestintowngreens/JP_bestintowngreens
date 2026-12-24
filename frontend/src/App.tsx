@@ -18,6 +18,7 @@ import Category from "./pages/Category";
 import ProductDetail from "./pages/ProductDetail";
 import ComboDetail from "./pages/ComboDetail";
 import Combos from "./pages/Combos";
+import CustomPack from "./pages/CustomPack";
 import Cart from "./pages/Cart";
 import Checkout from "./pages/Checkout";
 import Login from "./pages/Login";
@@ -206,6 +207,7 @@ function StorefrontShell() {
         <Route path="/product/:slug" element={<ProductDetail />} />
         <Route path="/combo/:id" element={<ComboDetail />} />
         <Route path="/combos" element={<Combos />} />
+        <Route path="/build" element={<CustomPack />} />
         <Route path="/search" element={<Search />} />
         <Route path="/cart" element={<Cart />} />
         <Route path="/login" element={<Login />} />
