@@ -38,7 +38,7 @@ def world(db, monkeypatch):
     db.tokens["tok-admin"] = "admin-1"
     db.seed("admin_users", {"id": "admin-1"})
     db.seed("categories", CATEGORY)
-    db.seed("addresses", {"id": "addr-alice", "user_id": "alice", "pincode": "641035"})
+    db.seed("addresses", {"id": "addr-alice", "user_id": "alice", "pincode": "641035", "lat": 11.0, "lng": 76.9})
     db.seed("products",
             _product("tomato", sale_price=100, shipping_charge=30),
             _product("onion", sale_price=100, shipping_charge=50),

@@ -89,7 +89,7 @@ def shop(db, monkeypatch):
     monkeypatch.setattr(orders, "send_order_confirmation_email", lambda *a, **k: None)
     db.rzp_orders = created
     db.seed("products", product("cheap"))
-    db.seed("addresses", {"id": "addr-alice", "user_id": "alice", "pincode": "641035"})
+    db.seed("addresses", {"id": "addr-alice", "user_id": "alice", "pincode": "641035", "lat": 11.0, "lng": 76.9})
     db.seed("coupons", coupon_row())
     install_coupon_rpcs(db)
     return db
@@ -271,7 +271,9 @@ class TestFinalizeOnPayment:
 
 # ---------------------------------------------------------------- payment status
 def webhook(client, event, rp_order="rzp_1", pay="pay_9"):
-    body = json.dumps({"event": event, "payload": {"payment": {"entity": {"order_id": rp_order, "id": pay}}}}).encode()
+    # Real Razorpay events always carry the amount (paise) and currency. The test order's total is 90 rupees.
+    entity = {"order_id": rp_order, "id": pay, "amount": 9000, "currency": "INR"}
+    body = json.dumps({"event": event, "payload": {"payment": {"entity": entity}}}).encode()
     sig = hmac.new(WEBHOOK_SECRET.encode(), body, hashlib.sha256).hexdigest()
     return client.post("/api/orders/webhooks/razorpay", content=body,
                        headers={"X-Razorpay-Signature": sig, "Content-Type": "application/json"})
