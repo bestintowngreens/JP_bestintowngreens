@@ -11,6 +11,8 @@
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0"
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.1.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "@sentry/react": "^8.42.0",
     "@supabase/supabase-js": "^2.45.4",
     "axios": "^1.7.7",

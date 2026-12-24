@@ -48,6 +48,22 @@ class QuoteIn(BaseModel):
     selections: List[Selection] = Field(min_length=1, max_length=MAX_SELECTIONS)
 
 
+# Temporary grouping by product name, used until product tags exist in the catalogue.
+GROUP_RULES = [
+    ("Greens", ["coriander", "spinach", "keerai", "mint", "curry", "methi", "fenugreek", "lettuce", "cabbage"]),
+    ("Roots", ["potato", "carrot", "beetroot", "onion", "radish", "garlic", "ginger"]),
+    ("Gourds", ["gourd", "pumpkin", "drumstick", "cucumber", "brinjal", "okra", "ladies"]),
+]
+
+
+def _group(title: str) -> str:
+    t = (title or "").lower()
+    for name, keys in GROUP_RULES:
+        if any(k in t for k in keys):
+            return name
+    return "Everyday Essentials"
+
+
 def _primary_image(row: dict) -> Optional[str]:
     images = row.get("product_images") or []
     primary = next((i["url"] for i in images if i.get("is_primary")), None)
@@ -156,6 +172,7 @@ def catalog(request: Request):
             "kind": "weight" if pack_grams else "unit",
             "pack_grams": int(pack_grams) if pack_grams else None,
             "stock": float(r.get("stock_remaining") or 0),
+            "group": _group(r["title"]),
         })
     return {"items": items, "minimum": str(MINIMUM_BASKET), "tiers": list(ALLOWED_TIERS)}
 
