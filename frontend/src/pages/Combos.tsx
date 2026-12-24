@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { ComboCard, ComboView } from "../components/ComboCard";
-import CustomComboTeaser from "../components/CustomComboTeaser";
 
 // Every live combo pack on one page. Banners link here with /combos.
 export default function Combos() {
@@ -24,9 +23,6 @@ export default function Combos() {
         Build your own pack →
       </Link>
 
-      <div className="mt-5">
-        <CustomComboTeaser />
-      </div>
 
       {items === null ? (
         <p className="mt-6 text-sm text-gray-500">Loading combo packs…</p>
