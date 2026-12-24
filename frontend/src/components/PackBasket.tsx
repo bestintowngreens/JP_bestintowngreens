@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   DndContext,
@@ -11,11 +11,13 @@ import {
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragStartEvent,
 } from "@dnd-kit/core";
 import { Leaf, Minus, Plus, X, Search, Check } from "lucide-react";
 import { api } from "../lib/api";
 import { useCart } from "../hooks/useCart";
 
+/* ----------------------------- types ----------------------------- */
 interface CatalogItem {
   id: string;
   title: string;
@@ -38,6 +40,7 @@ interface Quote {
   suggestions: { product_id: string; title: string; image_url: string | null; tier_price: number }[];
 }
 
+/* ----------------------------- constants ----------------------------- */
 const MIN = 300;
 const TIERS = [30, 40] as const;
 const GROUPS = ["Popular", "Everyday Essentials", "Greens", "Roots", "Gourds", "All Vegetables"] as const;
@@ -48,7 +51,13 @@ const money = (v: string | number) => {
   return `₹${Number.isInteger(n) ? n : n.toFixed(2)}`;
 };
 
-// Round product photo. Shows the catalogue image; a leaf stands in when there is none or it fails to load.
+function haptic(ms: number) {
+  if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+    try { navigator.vibrate(ms); } catch { /* ignore */ }
+  }
+}
+
+/* ----------------------------- Photo ----------------------------- */
 function Photo({ src, title, size }: { src: string | null; title: string; size: number }) {
   const [failed, setFailed] = useState(false);
   const inner = src && !failed ? (
@@ -64,20 +73,23 @@ function Photo({ src, title, size }: { src: string | null; title: string; size: 
     <Leaf size={Math.round(size * 0.4)} className="text-green-700/60" aria-hidden="true" />
   );
   return (
-    <span
-      className="flex items-center justify-center overflow-hidden rounded-full bg-[#f6f1de] p-[10%]"
-      style={{ width: size, height: size }}
-    >
+    <span className="flex items-center justify-center overflow-hidden rounded-full bg-[#f6f1de] p-[10%]" style={{ width: size, height: size }}>
       {inner}
     </span>
   );
 }
 
-// Original woven basket, drawn in SVG.
-function WovenBasket({ pulse, over }: { pulse: number; over: boolean }) {
+/* ----------------------------- WovenBasket ----------------------------- */
+function WovenBasket({ pulse, over, shake }: { pulse: number; over: boolean; shake: boolean }) {
   return (
-    <div key={pulse} className={`relative flex h-full w-full items-end justify-center ${pulse ? "animate-[bounce_0.55s_ease-out_1] motion-reduce:animate-none" : ""}`} aria-hidden="true">
-      <svg viewBox="0 0 200 200" className={`h-[86%] w-[86%] transition ${over ? "scale-105" : ""} drop-shadow-[0_8px_12px_rgba(18,61,34,0.22)]`}>
+    <div className={`relative flex h-full w-full items-end justify-center ${shake ? "animate-[shake_0.2s_ease-in-out_1] motion-reduce:animate-none" : ""}`} aria-hidden="true">
+      <svg
+        viewBox="0 0 200 200"
+        key={pulse}
+        className={`h-[86%] w-[86%] origin-bottom drop-shadow-[0_8px_12px_rgba(18,61,34,0.22)] transition-transform duration-200 ease-out ${
+          over ? "scale-[1.06]" : "scale-100"
+        } ${pulse ? "animate-[basketBounce_0.45s_ease-out_1]" : ""} motion-reduce:animate-none`}
+      >
         <ellipse cx="100" cy="186" rx="70" ry="10" fill="#123d22" opacity="0.18" />
         <path d="M46 98 Q100 46 154 98" fill="none" stroke="#9a6a2f" strokeWidth="9" strokeLinecap="round" />
         <path d="M30 96 L170 96 L152 176 Q150 182 142 182 L58 182 Q50 182 48 176 Z" fill={over ? "#e0a84a" : "#c98a3c"} />
@@ -93,8 +105,8 @@ function WovenBasket({ pulse, over }: { pulse: number; over: boolean }) {
   );
 }
 
-// A vegetable that can be dragged or tapped. Ring items disable browser scrolling so a drag isn't taken as a scroll.
-function Draggable({ item, ring, onTap, children }: { item: CatalogItem; ring?: boolean; onTap: () => void; children: React.ReactNode }) {
+/* ----------------------------- Draggable tile ----------------------------- */
+function Draggable({ item, ring, onTap, children }: { item: CatalogItem; ring?: boolean; onTap: (e: React.MouseEvent) => void; children: React.ReactNode }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `item-${item.id}`, data: { item } });
   return (
     <button
@@ -103,38 +115,52 @@ function Draggable({ item, ring, onTap, children }: { item: CatalogItem; ring?: 
       onClick={onTap}
       {...listeners}
       {...attributes}
-      style={{ touchAction: ring ? "none" : "pan-y" }}
-      className={`flex select-none flex-col items-center text-center transition ${isDragging ? "opacity-30" : ""}`}
+      style={{ touchAction: ring ? "pan-y" : "pan-y" }}
+      className={`flex select-none flex-col items-center text-center transition-transform duration-150 ${isDragging ? "scale-95 opacity-30" : "active:scale-95"}`}
     >
       {children}
     </button>
   );
 }
 
-// The stage: a single drop zone holding the basket and the ring.
-function BasketStage({ children, over, pulse, count }: { children: React.ReactNode; over: boolean; pulse: number; count: number }) {
-  const { setNodeRef } = useDroppable({ id: "basket" });
+/* ----------------------------- Basket drop target ----------------------------- */
+function BasketTarget({ children, count, pulse, shake }: { children: React.ReactNode; count: number; pulse: number; shake: boolean }) {
+  const { setNodeRef, isOver } = useDroppable({ id: "basket" });
   return (
-    <div
-      ref={setNodeRef}
-      className={`relative mx-auto aspect-square w-full max-w-[400px] rounded-[32px] transition ${over ? "bg-[#e6f4d8] ring-2 ring-[#7bc043]" : "bg-gradient-to-b from-[#fbf7e6] to-[#eef5e4] ring-1 ring-[#e7dfc6]"}`}
-    >
-      <div className="absolute left-1/2 top-1/2 h-[46%] w-[46%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/70 shadow-inner">
-        <WovenBasket pulse={pulse} over={over} />
+    <div className="relative mx-auto aspect-square w-full max-w-[400px]">
+      <div ref={setNodeRef} className={`absolute left-1/2 top-1/2 h-[62%] w-[62%] -translate-x-1/2 -translate-y-1/2 rounded-full transition ${isOver ? "bg-[#e6f4d8] ring-4 ring-[#7bc043]/70" : "ring-0"}`} aria-hidden="true" />
+      <div className="pointer-events-none absolute inset-0 rounded-[32px] bg-gradient-to-b from-[#fbf7e6] to-[#eef5e4] ring-1 ring-[#e7dfc6]" />
+      <div className="pointer-events-none absolute left-1/2 top-1/2 h-[46%] w-[46%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/70 shadow-inner">
+        <WovenBasket pulse={pulse} over={isOver} shake={shake} />
       </div>
       {count > 0 && (
-        <span className="absolute left-1/2 top-[14%] -translate-x-1/2 rounded-full bg-[#123d22] px-3 py-1 font-body text-[11px] font-extrabold text-yellow-300">
+        <span className="pointer-events-none absolute left-1/2 top-[14%] -translate-x-1/2 rounded-full bg-[#123d22] px-3 py-1 font-body text-[11px] font-extrabold text-yellow-300">
           {count} in basket
         </span>
       )}
       {children}
-      <p className="absolute bottom-3 left-0 right-0 text-center font-body text-[11px] font-semibold text-[#6b7a6e]">
-        {over ? "Drop it in" : "Drag a vegetable here"}
+      <p className="pointer-events-none absolute bottom-3 left-0 right-0 text-center font-body text-[11px] font-semibold text-[#6b7a6e]">
+        {isOver ? "Drop it in" : "Drag a vegetable here, or tap to add"}
       </p>
     </div>
   );
 }
 
+/* ----------------------------- +1 chip ----------------------------- */
+function PlusOne({ x, y, id }: { x: number; y: number; id: number }) {
+  return (
+    <span
+      key={id}
+      style={{ left: x, top: y }}
+      className="pointer-events-none fixed z-[60] -translate-x-1/2 -translate-y-1/2 font-body text-sm font-extrabold text-[#123d22] animate-[floatUp_0.7s_ease-out_1] motion-reduce:animate-none"
+      aria-hidden="true"
+    >
+      +1
+    </span>
+  );
+}
+
+/* ----------------------------- main ----------------------------- */
 export default function PackBasket() {
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -146,13 +172,17 @@ export default function PackBasket() {
   const [sel, setSel] = useState<Record<string, Sel>>({});
   const [quote, setQuote] = useState<Quote | null>(null);
   const [note, setNote] = useState("");
+  const [pricing, setPricing] = useState(false);
   const [review, setReview] = useState(false);
   const [adding, setAdding] = useState(false);
   const [pulse, setPulse] = useState(0);
+  const [shake, setShake] = useState(false);
   const [dragging, setDragging] = useState<CatalogItem | null>(null);
-  const [overBasket, setOverBasket] = useState(false);
+  const [chips, setChips] = useState<{ id: number; x: number; y: number }[]>([]);
+  const [announce, setAnnounce] = useState("");
   const navigate = useNavigate();
   const { addPack } = useCart();
+  const chipId = useRef(0);
 
   useEffect(() => {
     let live = true;
@@ -160,25 +190,15 @@ export default function PackBasket() {
     setLoadFailed(false);
     api
       .get<{ items: CatalogItem[] }>("/custom-pack/catalog")
-      .then((r) => {
-        if (live) setCatalog(r.data.items);
-      })
-      .catch(() => {
-        if (live) setLoadFailed(true);
-      })
-      .finally(() => {
-        if (live) setLoading(false);
-      });
-    return () => {
-      live = false;
-    };
+      .then((r) => { if (live) setCatalog(r.data.items); })
+      .catch(() => { if (live) setLoadFailed(true); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
   }, [reloadKey]);
 
   useEffect(() => {
     if (!review) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !adding) setReview(false);
-    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !adding) setReview(false); };
     document.body.style.overflow = "hidden";
     window.addEventListener("keydown", onKey);
     return () => {
@@ -187,7 +207,6 @@ export default function PackBasket() {
     };
   }, [review, adding]);
 
-  // Popular is shuffled for now. It will be ranked by orders later.
   const shuffled = useMemo(() => {
     const copy = [...catalog];
     for (let i = copy.length - 1; i > 0; i--) {
@@ -198,7 +217,7 @@ export default function PackBasket() {
   }, [catalog]);
 
   const byId = useMemo(() => new Map(catalog.map((c) => [c.id, c])), [catalog]);
-  const picked = Object.keys(sel).filter((id) => byId.has(id));
+  const picked = useMemo(() => Object.keys(sel).filter((id) => byId.has(id)), [sel, byId]);
 
   const visible = useMemo(() => {
     const base = group === "Popular" ? shuffled : group === "All Vegetables" ? catalog : catalog.filter((c) => c.group === group);
@@ -206,73 +225,100 @@ export default function PackBasket() {
     return q ? base.filter((c) => c.title.toLowerCase().includes(q)) : base;
   }, [group, catalog, shuffled, query]);
 
-  const ring = visible.slice(0, RING);
-  const unitCap = (c: CatalogItem) => Math.max(1, Math.min(999, Math.floor(c.stock)));
+  const ring = useMemo(() => visible.slice(0, RING), [visible]);
+  const unitCap = useCallback((c: CatalogItem) => Math.max(1, Math.min(999, Math.floor(c.stock))), []);
 
-  const addItem = (c: CatalogItem) => {
+  const spawnChip = useCallback((clientX?: number, clientY?: number) => {
+    const id = ++chipId.current;
+    const x = clientX ?? window.innerWidth / 2;
+    const y = clientY ?? window.innerHeight / 2;
+    setChips((c) => [...c, { id, x, y }]);
+    window.setTimeout(() => setChips((c) => c.filter((ch) => ch.id !== id)), 700);
+  }, []);
+
+  const addItem = useCallback((c: CatalogItem, clientX?: number, clientY?: number) => {
     setSel((s) => {
       if (s[c.id]) {
-        return c.kind === "unit" ? { ...s, [c.id]: { ...s[c.id], units: Math.min(unitCap(c), s[c.id].units + 1) } } : s;
+        if (c.kind === "unit") return { ...s, [c.id]: { ...s[c.id], units: Math.min(unitCap(c), s[c.id].units + 1) } };
+        return s;
       }
       return { ...s, [c.id]: { mode: c.kind === "weight" ? "tier" : "units", grams: "", units: 1 } };
     });
     setPulse((p) => p + 1);
-  };
-  const removeItem = (id: string) =>
+    haptic(15);
+    spawnChip(clientX, clientY);
+    setAnnounce(`${c.title} added to basket`);
+  }, [unitCap, spawnChip]);
+
+  const removeItem = useCallback((id: string) => {
     setSel((s) => {
       const next = { ...s };
       delete next[id];
       return next;
     });
-  const patch = (id: string, change: Partial<Sel>) => setSel((s) => ({ ...s, [id]: { ...s[id], ...change } }));
+    setAnnounce("Item removed from basket");
+  }, []);
 
-  // Pointer for desktop and mouse; touch with a short hold on phones.
+  const patch = useCallback((id: string, change: Partial<Sel>) => {
+    setSel((s) => ({ ...s, [id]: { ...s[id], ...change } }));
+  }, []);
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 120, tolerance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
   );
-  const onDragStart = (e: { active: { data: { current?: { item?: CatalogItem } } } }) => {
-    setDragging(e.active.data.current?.item ?? null);
+
+  const onDragStart = (e: DragStartEvent) => {
+    const item = e.active.data.current?.item as CatalogItem | undefined;
+    setDragging(item ?? null);
+    haptic(10);
   };
-  const onDragOver = (e: { over: { id: string | number } | null }) => {
-    setOverBasket(e.over?.id === "basket");
-  };
+
   const onDragEnd = (e: DragEndEvent) => {
     const item = e.active.data.current?.item as CatalogItem | undefined;
-    if (item && e.over?.id === "basket") addItem(item);
+    if (item && e.over?.id === "basket") {
+      addItem(item);
+    } else if (item) {
+      setShake(true);
+      window.setTimeout(() => setShake(false), 220);
+    }
     setDragging(null);
-    setOverBasket(false);
-  };
-  const onDragCancel = () => {
-    setDragging(null);
-    setOverBasket(false);
   };
 
-  const selectionsPayload = () =>
-    picked.map((id) => {
-      const item = byId.get(id);
-      const s = sel[id];
-      if (item?.kind === "weight") {
-        return s.mode === "tier" ? { product_id: id, mode: "tier" } : { product_id: id, mode: "grams", grams: Number(s.grams) || 0 };
-      }
-      return { product_id: id, mode: "units", units: s.units };
-    });
+  const onDragCancel = () => setDragging(null);
 
-  // Quote on the server. Responses that arrive after the basket has changed are ignored.
+  const selectionsPayload = useCallback(
+    () =>
+      picked.map((id) => {
+        const item = byId.get(id);
+        const s = sel[id];
+        if (item?.kind === "weight") {
+          return s.mode === "tier"
+            ? { product_id: id, mode: "tier" }
+            : { product_id: id, mode: "grams", grams: Number(s.grams) || 0 };
+        }
+        return { product_id: id, mode: "units", units: s.units };
+      }),
+    [picked, byId, sel],
+  );
+
   useEffect(() => {
     if (picked.length === 0) {
       setQuote(null);
       setNote("");
+      setPricing(false);
       return;
     }
     const selections = selectionsPayload();
     if (selections.some((x: any) => x.mode === "grams" && !x.grams)) {
       setQuote(null);
       setNote("Type the grams for your weighed items to see the price.");
+      setPricing(false);
       return;
     }
     let live = true;
-    const t = setTimeout(() => {
+    setPricing(true);
+    const t = window.setTimeout(() => {
       api
         .post<Quote>("/custom-pack/quote", { tier_price: tier, selections })
         .then((r) => {
@@ -285,14 +331,14 @@ export default function PackBasket() {
           setQuote(null);
           const detail = err?.response?.data?.detail;
           setNote(typeof detail === "string" ? detail : "We couldn't price your basket. Please check your items.");
-        });
+        })
+        .finally(() => { if (live) setPricing(false); });
     }, 250);
     return () => {
       live = false;
-      clearTimeout(t);
+      window.clearTimeout(t);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sel, tier, byId]);
+  }, [selectionsPayload, tier]);
 
   const total = Number(quote?.total ?? 0);
   const qualifies = !!quote?.qualifies;
@@ -303,6 +349,7 @@ export default function PackBasket() {
     try {
       const res = await api.post<{ combo_id: string }>("/custom-pack/create", { tier_price: tier, selections: selectionsPayload() });
       await addPack(res.data.combo_id, 1);
+      haptic(30);
       navigate("/cart");
     } catch (err: any) {
       if (err?.response?.status === 401) {
@@ -317,14 +364,21 @@ export default function PackBasket() {
     }
   };
 
-  // Ring: items sit evenly around the basket, starting at the top.
   const ringPos = (i: number, n: number) => {
     const angle = (-90 + (360 / n) * i) * (Math.PI / 180);
-    return { left: `${50 + 38 * Math.cos(angle)}%`, top: `${50 + 38 * Math.sin(angle)}%` };
+    const radius = n <= 4 ? 34 : 37;
+    return { left: `${50 + radius * Math.cos(angle)}%`, top: `${50 + radius * Math.sin(angle)}%` };
+  };
+
+  const tapPoint = (e: React.MouseEvent) => {
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
   };
 
   return (
     <section className="space-y-5">
+      <p className="sr-only" aria-live="polite">{announce}</p>
+
       <div className="text-center">
         <p className="font-body text-[11px] font-bold uppercase tracking-[0.22em] text-[#7a6a2c]">Build your own basket</p>
         <h2 className="mt-1 font-body text-2xl font-extrabold leading-tight text-[#123d22] md:text-3xl">Pick fresh. Mix your way.</h2>
@@ -345,26 +399,18 @@ export default function PackBasket() {
         ))}
       </div>
 
-      <DndContext
-        sensors={sensors}
-        collisionDetection={pointerWithin}
-        onDragStart={onDragStart}
-        onDragOver={onDragOver}
-        onDragEnd={onDragEnd}
-        onDragCancel={onDragCancel}
-      >
+      <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={onDragCancel}>
         <div className="grid gap-5 md:grid-cols-[1fr_340px] md:items-start">
-          {/* Stage: the whole area is the drop zone, so a drop that lands near the basket still counts. */}
-          <BasketStage over={overBasket} pulse={pulse} count={picked.length}>
+          <BasketTarget count={picked.length} pulse={pulse} shake={shake}>
             {ring.map((c, i) => {
               const pos = ringPos(i, ring.length);
               return (
                 <div key={c.id} className="absolute w-20 -translate-x-1/2 -translate-y-1/2" style={pos}>
-                  <Draggable item={c} ring onTap={() => addItem(c)}>
+                  <Draggable item={c} ring onTap={(e) => { const p = tapPoint(e); addItem(c, p.x, p.y); }}>
                     <span className={`relative flex items-center justify-center rounded-full shadow-md ring-2 transition ${sel[c.id] ? "ring-[#7bc043]" : "ring-white"}`}>
                       <Photo src={c.image_url} title={c.title} size={64} />
                       {sel[c.id] && (
-                        <span className="absolute -right-0.5 -top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#7bc043] text-white">
+                        <span className="absolute -right-0.5 -top-0.5 flex h-5 w-5 animate-[popIn_0.25s_cubic-bezier(0.34,1.56,0.64,1)_1] items-center justify-center rounded-full bg-[#7bc043] text-white motion-reduce:animate-none">
                           <Check size={12} />
                         </span>
                       )}
@@ -375,9 +421,8 @@ export default function PackBasket() {
                 </div>
               );
             })}
-          </BasketStage>
+          </BasketTarget>
 
-          {/* Summary */}
           <aside className="space-y-3 md:sticky md:top-24">
             <div className="rounded-3xl bg-[#123d22] p-4 text-white">
               <div className="flex items-center justify-between">
@@ -385,7 +430,8 @@ export default function PackBasket() {
                 <p className="font-body text-xs font-semibold text-white/70">{picked.length} {picked.length === 1 ? "item" : "items"}</p>
               </div>
               <p aria-live="polite" className="mt-1 font-body text-2xl font-extrabold">
-                {money(total)} <span className="text-base font-semibold text-white/60">/ ₹{MIN}</span>
+                <span className={pricing ? "animate-pulse opacity-60" : ""}>{money(total)}</span>{" "}
+                <span className="text-base font-semibold text-white/60">/ ₹{MIN}</span>
               </p>
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/15">
                 <div className={`h-full rounded-full transition-all duration-500 ${qualifies ? "bg-[#7bc043]" : "bg-[#e8c24a]"}`} style={{ width: `${progress}%` }} />
@@ -454,14 +500,13 @@ export default function PackBasket() {
 
               {note && <p className="mt-3 rounded-2xl bg-amber-50 p-2.5 text-xs text-amber-900">{note}</p>}
 
-              <button type="button" disabled={!qualifies || adding} onClick={() => setReview(true)} className="mt-3 w-full rounded-2xl bg-[#123d22] py-3 font-body text-sm font-extrabold text-white disabled:bg-[#e3e0d2] disabled:text-[#8a8a7a]">
+              <button type="button" disabled={!qualifies || adding} onClick={() => setReview(true)} className="mt-3 w-full rounded-2xl bg-[#123d22] py-3 font-body text-sm font-extrabold text-white transition active:scale-[0.98] disabled:bg-[#e3e0d2] disabled:text-[#8a8a7a]">
                 Review my basket
               </button>
             </div>
           </aside>
         </div>
 
-        {/* Tabs and the full vegetable row */}
         <div className="space-y-3">
           <div className="flex items-center gap-2 rounded-full bg-white px-4 py-2.5 ring-1 ring-[#e7dfc6]">
             <Search size={16} className="text-[#8a968c]" aria-hidden="true" />
@@ -489,11 +534,13 @@ export default function PackBasket() {
           ) : (
             <div className="grid grid-cols-4 gap-x-2 gap-y-4 sm:grid-cols-6 lg:grid-cols-8">
               {visible.map((c) => (
-                <Draggable key={c.id} item={c} onTap={() => addItem(c)}>
-                  <span className={`relative flex items-center justify-center rounded-full ring-2 transition ${sel[c.id] ? "ring-[#7bc043]" : "ring-white"} shadow-sm`}>
+                <Draggable key={c.id} item={c} onTap={(e) => { const p = tapPoint(e); addItem(c, p.x, p.y); }}>
+                  <span className={`relative flex items-center justify-center rounded-full shadow-sm ring-2 transition ${sel[c.id] ? "ring-[#7bc043]" : "ring-white"}`}>
                     <Photo src={c.image_url} title={c.title} size={60} />
                     {sel[c.id] && (
-                      <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#7bc043] text-white"><Check size={10} /></span>
+                      <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4 animate-[popIn_0.25s_cubic-bezier(0.34,1.56,0.64,1)_1] items-center justify-center rounded-full bg-[#7bc043] text-white motion-reduce:animate-none">
+                        <Check size={10} />
+                      </span>
                     )}
                   </span>
                   <span className="mt-1 w-full truncate font-body text-[11px] font-bold text-[#123d22]">{c.title}</span>
@@ -504,14 +551,19 @@ export default function PackBasket() {
           )}
         </div>
 
-        <DragOverlay dropAnimation={null}>
+        <DragOverlay dropAnimation={{ duration: 180, easing: "cubic-bezier(0.34,1.56,0.64,1)" }}>
           {dragging ? (
-            <div className="pointer-events-none">
-              <Photo src={dragging.image_url} title={dragging.title} size={72} />
+            <div className="pointer-events-none flex flex-col items-center">
+              <div className="scale-110 drop-shadow-[0_12px_18px_rgba(18,61,34,0.35)]">
+                <Photo src={dragging.image_url} title={dragging.title} size={72} />
+              </div>
+              <span className="mt-1 rounded-full bg-[#123d22]/90 px-2 py-0.5 font-body text-[10px] font-extrabold text-white">{dragging.title}</span>
             </div>
           ) : null}
         </DragOverlay>
       </DndContext>
+
+      {chips.map((c) => <PlusOne key={c.id} id={c.id} x={c.x} y={c.y} />)}
 
       {review && quote && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#0d2a18]/50 md:items-center md:p-6" role="dialog" aria-modal="true" aria-label="Review your basket">
@@ -530,7 +582,7 @@ export default function PackBasket() {
               <span>{money(quote.total)}</span>
             </div>
             <p className="mt-1 text-xs text-[#6b7a6e]">Delivery and packing are added at checkout.</p>
-            <button type="button" autoFocus disabled={adding} onClick={addToBag} className="mt-5 w-full rounded-2xl bg-[#123d22] py-3 font-body text-sm font-extrabold text-white disabled:bg-[#c9c9bd]">
+            <button type="button" autoFocus disabled={adding} onClick={addToBag} className="mt-5 w-full rounded-2xl bg-[#123d22] py-3 font-body text-sm font-extrabold text-white transition active:scale-[0.98] disabled:bg-[#c9c9bd]">
               {adding ? "Adding to bag…" : "Add to bag"}
             </button>
             <button type="button" onClick={() => setReview(false)} className="mt-2 w-full py-2 text-sm font-semibold text-[#5a6a5e]">Keep building</button>
@@ -539,5 +591,4 @@ export default function PackBasket() {
       )}
     </section>
   );
-
 }

@@ -5,6 +5,27 @@ export default {
   content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
   theme: {
     extend: {
+      keyframes: {
+        basketBounce: {
+          "0%": { transform: "scale(1)" },
+          "35%": { transform: "scale(1.08, 0.94)" },
+          "60%": { transform: "scale(0.97, 1.03)" },
+          "100%": { transform: "scale(1)" },
+        },
+        shake: {
+          "0%, 100%": { transform: "translateX(0)" },
+          "25%": { transform: "translateX(-6px)" },
+          "75%": { transform: "translateX(6px)" },
+        },
+        floatUp: {
+          "0%": { opacity: "1", transform: "translate(-50%, -50%)" },
+          "100%": { opacity: "0", transform: "translate(-50%, -110px)" },
+        },
+        popIn: {
+          "0%": { transform: "scale(0)" },
+          "100%": { transform: "scale(1)" },
+        },
+      },
       colors: {
         // Existing app keys are kept (the palette test relies on their numbered shades).
         // pink.DEFAULT is the storefront's action green, aligned with the brand green below.
